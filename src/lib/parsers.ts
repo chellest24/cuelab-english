@@ -2,10 +2,12 @@ import { createInitialFsrsState } from './fsrs'
 import type { VocabCard, VocabCategory } from '../types'
 
 /**
- * Strips SRT / VTT timestamps, index numbers, HTML tags, and [SFX] markers,
- * then samples evenly across the whole episode if the file is huge so token cost stays tiny.
+ * Strips SRT/VTT timestamps, index numbers, HTML tags, [SFX], plus Reddit & YouTube UI noise,
+ * then samples evenly across long episodes so token cost stays minimal.
  */
 export function cleanSubtitleOrText(raw: string, maxChars = 13500): string {
+  const uiNoise = /^(upvote|downvote|reply|award|share|report|save|follow|subscribe|sponsored|\d+\s*(h|hr|m|min|d|mo|yr)s?\s*ago)$/i
+
   const lines = raw
     .replace(/\r\n/g, '\n')
     .replace(/^WEBVTT.*$/gm, '')
@@ -14,8 +16,9 @@ export function cleanSubtitleOrText(raw: string, maxChars = 13500): string {
     .filter((line) => {
       if (!line) return false
       if (/^\d+$/.test(line)) return false
-      if (/^\d{2}:\d{2}:\d{2}[.,]\d{3}\s*-->/.test(line)) return false
-      if (/^\d{2}:\d{2}[.,]\d{3}\s*-->/.test(line)) return false
+      if (/^\d{1,2}:\d{2}(:\d{2})?([.,]\d{3})?(\s*-->.*)?$/.test(line)) return false
+      if (/^u\/[A-Za-z0-9_-]+/.test(line)) return false
+      if (uiNoise.test(line)) return false
       return true
     })
     .map((line) =>
@@ -29,7 +32,6 @@ export function cleanSubtitleOrText(raw: string, maxChars = 13500): string {
     )
     .filter(Boolean)
 
-  // Deduplicate adjacent repeated lines (common in YouTube auto-captions)
   const deduped: string[] = []
   for (const line of lines) {
     if (deduped[deduped.length - 1] !== line) {
@@ -40,7 +42,6 @@ export function cleanSubtitleOrText(raw: string, maxChars = 13500): string {
   const joined = deduped.join('\n')
   if (joined.length <= maxChars) return joined
 
-  // Sample 3 slices (opening, middle, climax) so we cover the full episode evenly
   const sliceSize = Math.floor(maxChars / 3)
   const midStart = Math.floor(joined.length / 2 - sliceSize / 2)
   return [
@@ -60,20 +61,21 @@ export interface ParsedImportRow {
   category: VocabCategory
 }
 
-/**
- * Flexible bulk importer for teacher lists / Quizlet / CSV / TSV / JSON / plain lines.
- */
-export function parseBulkVocabInput(raw: string, defaultCategory: VocabCategory = 'teacher'): ParsedImportRow[] {
+export function parseBulkVocabInput(
+  raw: string,
+  defaultCategory: VocabCategory = 'teacher',
+): ParsedImportRow[] {
   const trimmed = raw.trim()
   if (!trimmed) return []
 
-  // 1. Try JSON array or backup object
   if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
     try {
       const parsed = JSON.parse(trimmed) as unknown
       const arr = Array.isArray(parsed)
         ? parsed
-        : typeof parsed === 'object' && parsed !== null && Array.isArray((parsed as { cards?: unknown[] }).cards)
+        : typeof parsed === 'object' &&
+            parsed !== null &&
+            Array.isArray((parsed as { cards?: unknown[] }).cards)
           ? (parsed as { cards: unknown[] }).cards
           : null
 
@@ -109,7 +111,6 @@ export function parseBulkVocabInput(raw: string, defaultCategory: VocabCategory 
     }
   }
 
-  // 2. Line-by-line (Quizlet TSV, CSV, "word - перевод", "word — перевод", "word | перевод", or plain English list)
   const lines = trimmed
     .replace(/\r\n/g, '\n')
     .split('\n')
@@ -120,8 +121,10 @@ export function parseBulkVocabInput(raw: string, defaultCategory: VocabCategory 
   const seen = new Set<string>()
 
   for (const line of lines) {
-    // Strip leading numbering like "12. " or "- "
-    const cleanLine = line.replace(/^\d+[.)]\s*/, '').replace(/^[-•*]\s+/, '').trim()
+    const cleanLine = line
+      .replace(/^\d+[.)]\s*/, '')
+      .replace(/^[-•*]\s+/, '')
+      .trim()
     if (!cleanLine) continue
 
     let en = ''

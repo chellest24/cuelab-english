@@ -1,7 +1,16 @@
-import type { AppSettings, ContentPack, DailyStats, VocabCard } from '../types'
+import { VOICE_STARTERS } from '../data/prompts'
+import type {
+  AppSettings,
+  ContentPack,
+  DailyStats,
+  IeltsDraftState,
+  IeltsHistoryEntry,
+  VocabCard,
+  VoiceSessionsMap,
+} from '../types'
 
 const DB_NAME = 'cuelab_english_db'
-const DB_VERSION = 1
+const DB_VERSION = 2
 const STORE_KV = 'kv'
 
 const KEYS = {
@@ -9,16 +18,49 @@ const KEYS = {
   contentPacks: 'contentPacks',
   dailyStats: 'dailyStats',
   settings: 'settings',
+  voiceSessions: 'voiceSessions',
+  ieltsHistory: 'ieltsHistory',
+  ieltsDraft: 'ieltsDraft',
   initialized: 'initialized',
+  demoPackSeeded: 'demoPackSeeded',
 } as const
 
 export const DEFAULT_SETTINGS: AppSettings = {
   apiKey: '',
   model: 'gpt-4o-mini',
   ttsVoice: 'onyx',
+  ttsSpeed: 1,
   autoSpeak: true,
   reviewDirection: 'ru-en',
+  dailyNewLimit: 12,
   deadlineDate: '2027-02-01',
+}
+
+export const DEFAULT_IELTS_DRAFT: IeltsDraftState = {
+  writingPromptIdx: 0,
+  customWritingPrompt: '',
+  essayText: '',
+  lastWritingEval: null,
+  speakingPart: 'part2',
+  speakingPromptIdx: 0,
+  customSpeakingPrompt: '',
+  lastSpeakingTranscript: '',
+  lastSpeakingEval: null,
+}
+
+export function createDefaultVoiceSessions(): VoiceSessionsMap {
+  const now = Date.now()
+  return {
+    'saint-louis': [
+      { id: 'sl-init', role: 'interviewer', text: VOICE_STARTERS['saint-louis'][0], timestamp: now },
+    ],
+    'sound-eng': [
+      { id: 'se-init', role: 'interviewer', text: VOICE_STARTERS['sound-eng'][0], timestamp: now },
+    ],
+    'free-talk': [
+      { id: 'ft-init', role: 'interviewer', text: VOICE_STARTERS['free-talk'][0], timestamp: now },
+    ],
+  }
 }
 
 function openDb(): Promise<IDBDatabase> {
@@ -66,28 +108,65 @@ async function idbSet<T>(key: string, value: T): Promise<void> {
   }
 }
 
-export async function loadAllData(starterCards: VocabCard[]): Promise<{
+export async function loadAllData(
+  starterCards: VocabCard[],
+  starterPacks: ContentPack[],
+): Promise<{
   cards: VocabCard[]
   contentPacks: ContentPack[]
   dailyStats: DailyStats[]
   settings: AppSettings
+  voiceSessions: VoiceSessionsMap
+  ieltsHistory: IeltsHistoryEntry[]
+  ieltsDraft: IeltsDraftState
 }> {
   const initialized = await idbGet<boolean>(KEYS.initialized)
+  const demoPackSeeded = await idbGet<boolean>(KEYS.demoPackSeeded)
   const savedCards = await idbGet<VocabCard[]>(KEYS.cards)
-  const contentPacks = (await idbGet<ContentPack[]>(KEYS.contentPacks)) ?? []
+  let contentPacks = (await idbGet<ContentPack[]>(KEYS.contentPacks)) ?? []
   const dailyStats = (await idbGet<DailyStats[]>(KEYS.dailyStats)) ?? []
   const savedSettings = await idbGet<Partial<AppSettings>>(KEYS.settings)
+  const savedVoice = await idbGet<Partial<VoiceSessionsMap>>(KEYS.voiceSessions)
+  const ieltsHistory = (await idbGet<IeltsHistoryEntry[]>(KEYS.ieltsHistory)) ?? []
+  const savedDraft = await idbGet<Partial<IeltsDraftState>>(KEYS.ieltsDraft)
 
   const settings: AppSettings = { ...DEFAULT_SETTINGS, ...(savedSettings ?? {}) }
-  let cards = savedCards ?? []
+  const defaultVoice = createDefaultVoiceSessions()
+  const voiceSessions: VoiceSessionsMap = {
+    'saint-louis': savedVoice?.['saint-louis']?.length
+      ? savedVoice['saint-louis']
+      : defaultVoice['saint-louis'],
+    'sound-eng': savedVoice?.['sound-eng']?.length
+      ? savedVoice['sound-eng']
+      : defaultVoice['sound-eng'],
+    'free-talk': savedVoice?.['free-talk']?.length
+      ? savedVoice['free-talk']
+      : defaultVoice['free-talk'],
+  }
+  const ieltsDraft: IeltsDraftState = { ...DEFAULT_IELTS_DRAFT, ...(savedDraft ?? {}) }
 
+  let cards = savedCards ?? []
   if (!initialized) {
     cards = starterCards
     await idbSet(KEYS.cards, cards)
     await idbSet(KEYS.initialized, true)
   }
 
-  return { cards, contentPacks, dailyStats, settings }
+  if (!demoPackSeeded && contentPacks.length === 0 && starterPacks.length > 0) {
+    contentPacks = starterPacks
+    await idbSet(KEYS.contentPacks, contentPacks)
+    await idbSet(KEYS.demoPackSeeded, true)
+  }
+
+  return {
+    cards,
+    contentPacks,
+    dailyStats,
+    settings,
+    voiceSessions,
+    ieltsHistory,
+    ieltsDraft,
+  }
 }
 
 export async function saveCards(cards: VocabCard[]): Promise<void> {
@@ -106,10 +185,25 @@ export async function saveSettings(settings: AppSettings): Promise<void> {
   await idbSet(KEYS.settings, settings)
 }
 
-export function todayKey(): string {
-  const d = new Date()
+export async function saveVoiceSessions(sessions: VoiceSessionsMap): Promise<void> {
+  await idbSet(KEYS.voiceSessions, sessions)
+}
+
+export async function saveIeltsHistory(history: IeltsHistoryEntry[]): Promise<void> {
+  await idbSet(KEYS.ieltsHistory, history)
+}
+
+export async function saveIeltsDraft(draft: IeltsDraftState): Promise<void> {
+  await idbSet(KEYS.ieltsDraft, draft)
+}
+
+export function dateKey(d = new Date()): string {
   const y = d.getFullYear()
   const m = String(d.getMonth() + 1).padStart(2, '0')
   const day = String(d.getDate()).padStart(2, '0')
   return `${y}-${m}-${day}`
+}
+
+export function todayKey(): string {
+  return dateKey(new Date())
 }

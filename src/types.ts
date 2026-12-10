@@ -9,7 +9,7 @@ export interface SerializedFsrsCard {
   learning_steps: number
   reps: number
   lapses: number
-  state: number
+  state: number // 0=New, 1=Learning, 2=Review, 3=Relearning
   last_review?: string
 }
 
@@ -49,6 +49,8 @@ export interface VoiceMessage {
   feedback?: VoiceFeedback
 }
 
+export type VoiceSessionsMap = Record<VoiceMode, VoiceMessage[]>
+
 export interface IeltsSpeakingEvaluation {
   overallBand: number
   fluencyCoherence: number
@@ -73,6 +75,29 @@ export interface IeltsWritingEvaluation {
   upgrades: PhraseUpgrade[]
 }
 
+export interface IeltsHistoryEntry {
+  id: string
+  kind: 'speaking' | 'writing'
+  subLabel: string // e.g. 'Part 2' or 'Task 2'
+  topicTitle: string
+  overallBand: number
+  subScores: Record<string, number>
+  hardTruth: string
+  timestamp: number
+}
+
+export interface IeltsDraftState {
+  writingPromptIdx: number
+  customWritingPrompt: string
+  essayText: string
+  lastWritingEval: IeltsWritingEvaluation | null
+  speakingPart: 'part1' | 'part2' | 'part3'
+  speakingPromptIdx: number
+  customSpeakingPrompt: string
+  lastSpeakingTranscript: string
+  lastSpeakingEval: IeltsSpeakingEvaluation | null
+}
+
 export interface ExtractedPhrase {
   en: string
   ru: string
@@ -87,11 +112,13 @@ export interface ContentPack {
   sourceType: 'srt' | 'reddit' | 'youtube' | 'text'
   createdAt: number
   phrases: ExtractedPhrase[]
+  completedAt?: number
 }
 
 export interface DailyStats {
   date: string
   reviews: number
+  newLearned: number
   voiceTurns: number
   ieltsDrills: number
   contentDrills: number
@@ -101,8 +128,10 @@ export interface AppSettings {
   apiKey: string
   model: 'gpt-4o-mini' | 'gpt-4o'
   ttsVoice: 'onyx' | 'alloy' | 'nova' | 'echo'
+  ttsSpeed: 0.85 | 1 | 1.15
   autoSpeak: boolean
   reviewDirection: 'ru-en' | 'en-ru' | 'mixed'
+  dailyNewLimit: number
   deadlineDate: string
 }
 
@@ -112,5 +141,14 @@ export interface AppBackup {
   cards: VocabCard[]
   contentPacks: ContentPack[]
   dailyStats: DailyStats[]
+  ieltsHistory: IeltsHistoryEntry[]
   settings: Omit<AppSettings, 'apiKey'>
+}
+
+export type MainTab = 'today' | 'voice' | 'vocab' | 'ielts' | 'content'
+
+export interface AppRoute {
+  tab: MainTab
+  sub?: string
+  param?: string
 }

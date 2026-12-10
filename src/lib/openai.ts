@@ -50,6 +50,9 @@ async function callJsonChat<T>(
     if (res.status === 401) {
       throw new Error('Неверный OpenAI API-ключ. Проверь его в Настройках.')
     }
+    if (res.status === 429) {
+      throw new Error('Лимит OpenAI API или пустой баланс на ключе (429).')
+    }
     throw new Error(`OpenAI ошибка: ${detail}`)
   }
 
@@ -73,7 +76,9 @@ export async function testOpenAiKey(apiKey: string): Promise<void> {
     headers: { Authorization: `Bearer ${key}` },
   })
   if (!res.ok) {
-    throw new Error(res.status === 401 ? 'Ключ недействителен (401).' : `Ошибка проверки: HTTP ${res.status}`)
+    throw new Error(
+      res.status === 401 ? 'Ключ недействителен (401).' : `Ошибка проверки: HTTP ${res.status}`,
+    )
   }
 }
 
@@ -137,6 +142,54 @@ Given an English or Russian word/phrase, return STRICT JSON:
 }`
 
   return callJsonChat<EnrichedCardResult>(apiKey, model, system, `Phrase: ${input}`, 0.35)
+}
+
+export interface SpeakingHint {
+  en: string
+  ru: string
+}
+
+export async function getSpeakingHints(
+  apiKey: string,
+  model: string,
+  question: string,
+  mode: VoiceMode,
+): Promise<SpeakingHint[]> {
+  if (!apiKey.trim()) {
+    // Helpful offline cues when API key isn't added yet
+    if (mode === 'saint-louis') {
+      return [
+        { en: 'What originally drew me to sound engineering was...', ru: 'Что меня изначально зацепило в звукорежиссуре...' },
+        { en: 'I already have hands-on experience with...', ru: 'У меня уже есть практический опыт с...' },
+        { en: 'In the long run, I want to bridge the gap between...', ru: 'В перспективе хочу соединить...' },
+      ]
+    }
+    if (mode === 'sound-eng') {
+      return [
+        { en: 'First, I check my gain staging and signal flow...', ru: 'Сначала проверяю гейн-стейджинг и сигнал-флоу...' },
+        { en: 'To carve out space in the low-mids, I usually...', ru: 'Чтобы расчистить нижнюю середину, обычно...' },
+        { en: 'Then I A/B against a reference track to make sure it translates...', ru: 'Потом сверяю A/B с референсом, чтобы хорошо переносилось...' },
+      ]
+    }
+    return [
+      { en: 'Off the top of my head, I would say...', ru: 'Навскидку я бы сказал...' },
+      { en: 'On the flip side, what drives me crazy is...', ru: 'С другой стороны, меня бесит...' },
+      { en: 'At the end of the day, it boils down to...', ru: 'В итоге всё сводится к...' },
+    ]
+  }
+
+  const system = `Give 3 short, natural B2/C1 spoken starter phrases (NOT full answers!) to help a Russian sound engineer start answering the interviewer's question without freezing.
+Return STRICT JSON:
+{ "hints": [ { "en": "short starter phrase...", "ru": "краткий перевод" } ] }`
+
+  const data = await callJsonChat<{ hints: SpeakingHint[] }>(
+    apiKey,
+    model,
+    system,
+    `Mode: ${mode}\nQuestion: ${question}`,
+    0.45,
+  )
+  return Array.isArray(data.hints) ? data.hints.slice(0, 3) : []
 }
 
 export interface VoiceTurnResult {

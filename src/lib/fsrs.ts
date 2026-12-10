@@ -1,5 +1,5 @@
 import { createEmptyCard, fsrs, generatorParameters, Rating, type Card, type Grade } from 'ts-fsrs'
-import type { SerializedFsrsCard } from '../types'
+import type { SerializedFsrsCard, VocabCard } from '../types'
 
 const params = generatorParameters({
   enable_fuzz: true,
@@ -57,7 +57,10 @@ const RATING_MAP: Record<ReviewRatingKey, Grade> = {
   easy: Rating.Easy,
 }
 
-export function previewIntervals(state: SerializedFsrsCard, now = new Date()): Record<ReviewRatingKey, string> {
+export function previewIntervals(
+  state: SerializedFsrsCard,
+  now = new Date(),
+): Record<ReviewRatingKey, string> {
   const card = deserializeFsrsCard(state)
   const record = scheduler.repeat(card, now)
 
@@ -80,12 +83,74 @@ export function previewIntervals(state: SerializedFsrsCard, now = new Date()): R
   }
 }
 
-export function reviewCard(state: SerializedFsrsCard, ratingKey: ReviewRatingKey, now = new Date()): SerializedFsrsCard {
+export function reviewCard(
+  state: SerializedFsrsCard,
+  ratingKey: ReviewRatingKey,
+  now = new Date(),
+): SerializedFsrsCard {
   const card = deserializeFsrsCard(state)
   const next = scheduler.next(card, now, RATING_MAP[ratingKey])
   return serializeFsrsCard(next.card)
 }
 
+export function isCardNew(state: SerializedFsrsCard): boolean {
+  return state.state === 0 && state.reps === 0
+}
+
+export function isCardMastered(state: SerializedFsrsCard): boolean {
+  return state.state === 2 && state.stability >= 7
+}
+
 export function isCardDue(state: SerializedFsrsCard, now = new Date()): boolean {
   return new Date(state.due).getTime() <= now.getTime()
+}
+
+/**
+ * Separates already-started due reviews from new cards capped by dailyNewLimit,
+ * preventing the classic "300 cards due today" burnout wall after bulk import.
+ */
+export function buildDailyReviewQueue(
+  cards: VocabCard[],
+  dailyNewLimit: number,
+  newLearnedToday: number,
+  extraNewBonus = 0,
+  now = new Date(),
+): {
+  queue: VocabCard[]
+  dueReviewCount: number
+  dueNewCount: number
+  totalNewRemaining: number
+} {
+  const reviewDue: VocabCard[] = []
+  const newPool: VocabCard[] = []
+
+  for (const c of cards) {
+    if (c.deletedAt) continue
+    if (isCardNew(c.fsrs)) {
+      newPool.push(c)
+    } else if (isCardDue(c.fsrs, now)) {
+      reviewDue.push(c)
+    }
+  }
+
+  reviewDue.sort((a, b) => new Date(a.fsrs.due).getTime() - new Date(b.fsrs.due).getTime())
+  // Prioritize Sound Engineering & IELTS first when introducing new cards
+  const priorityOrder = { sound: 0, ielts: 1, teacher: 2, mentalist: 3, general: 4 }
+  newPool.sort(
+    (a, b) =>
+      priorityOrder[a.category] - priorityOrder[b.category] || a.createdAt - b.createdAt,
+  )
+
+  const allowedNew = Math.max(0, dailyNewLimit + extraNewBonus - newLearnedToday)
+  const selectedNew = newPool.slice(0, allowedNew)
+
+  // Interleave: review cards first (learning/relearning before mature), then today's new cards
+  const queue = [...reviewDue, ...selectedNew]
+
+  return {
+    queue,
+    dueReviewCount: reviewDue.length,
+    dueNewCount: selectedNew.length,
+    totalNewRemaining: Math.max(0, newPool.length - selectedNew.length),
+  }
 }

@@ -27,7 +27,7 @@ function pickSupportedMime(): { mimeType: string; ext: string } {
 
 export async function startAudioRecording(): Promise<ActiveRecorder> {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    throw new Error('Микрофон недоступен. На iPhone обязателен HTTPS (GitHub Pages).')
+    throw new Error('Микрофон недоступен. На iPhone обязателен HTTPS (GitHub Pages или localhost).')
   }
 
   const stream = await navigator.mediaDevices.getUserMedia({
@@ -48,18 +48,24 @@ export async function startAudioRecording(): Promise<ActiveRecorder> {
     if (e.data && e.data.size > 0) chunks.push(e.data)
   }
 
-  // Real-time studio level meter (AudioContext + AnalyserNode)
+  // Real-time studio VU level meter (properly resumed for iOS Safari)
   let audioCtx: AudioContext | null = null
   let analyser: AnalyserNode | null = null
   let dataArray: Uint8Array<ArrayBuffer> | null = null
 
   try {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
     if (AudioCtx) {
       audioCtx = new AudioCtx()
+      if (audioCtx.state === 'suspended') {
+        await audioCtx.resume()
+      }
       const src = audioCtx.createMediaStreamSource(stream)
       analyser = audioCtx.createAnalyser()
       analyser.fftSize = 256
+      analyser.smoothingTimeConstant = 0.7
       src.connect(analyser)
       dataArray = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount))
     }
@@ -74,7 +80,7 @@ export async function startAudioRecording(): Promise<ActiveRecorder> {
     }
   }
 
-  recorder.start(250)
+  recorder.start(200)
 
   return {
     getLevel: () => {
@@ -86,7 +92,7 @@ export async function startAudioRecording(): Promise<ActiveRecorder> {
         sum += v * v
       }
       const rms = Math.sqrt(sum / dataArray.length)
-      return Math.min(1, rms * 3.2)
+      return Math.min(1, rms * 3.6)
     },
     cancel: () => {
       try {
@@ -114,6 +120,11 @@ export async function startAudioRecording(): Promise<ActiveRecorder> {
         }
         try {
           if (recorder.state !== 'inactive') {
+            try {
+              recorder.requestData()
+            } catch {
+              // ignore if unsupported
+            }
             recorder.stop()
           } else {
             cleanup()
@@ -127,18 +138,63 @@ export async function startAudioRecording(): Promise<ActiveRecorder> {
   }
 }
 
+// Reusable Audio element unlocked inside direct iOS tap gestures
+let sharedAudioEl: HTMLAudioElement | null = null
 const ttsCache = new Map<string, string>()
-let activeAudioEl: HTMLAudioElement | null = null
+
+function getSharedAudio(): HTMLAudioElement {
+  if (!sharedAudioEl) {
+    sharedAudioEl = new Audio()
+    sharedAudioEl.preload = 'auto'
+  }
+  return sharedAudioEl
+}
+
+/**
+ * Call synchronously inside tap handlers before async OpenAI requests so iOS Safari
+ * allows playback when the TTS response arrives a couple seconds later.
+ */
+export function unlockAudioPlayback(): void {
+  try {
+    const el = getSharedAudio()
+    el.muted = true
+    el.src =
+      'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA'
+    void el
+      .play()
+      .then(() => {
+        el.pause()
+        el.muted = false
+      })
+      .catch(() => {
+        el.muted = false
+      })
+  } catch {
+    // ignore
+  }
+}
 
 export function stopSpeaking(): void {
-  if (activeAudioEl) {
-    activeAudioEl.pause()
-    activeAudioEl.currentTime = 0
-    activeAudioEl = null
+  if (sharedAudioEl) {
+    sharedAudioEl.pause()
+    sharedAudioEl.currentTime = 0
   }
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     window.speechSynthesis.cancel()
   }
+}
+
+function speakWithBrowserFallback(text: string, speed: number): void {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return
+  const u = new SpeechSynthesisUtterance(text)
+  u.lang = 'en-US'
+  u.rate = speed
+  const voices = window.speechSynthesis.getVoices()
+  const preferred =
+    voices.find((v) => v.lang.startsWith('en-US') && /samantha|alex|daniel|google/i.test(v.name)) ||
+    voices.find((v) => v.lang.startsWith('en'))
+  if (preferred) u.voice = preferred
+  window.speechSynthesis.speak(u)
 }
 
 export async function speakEnglish(text: string, settings: AppSettings): Promise<void> {
@@ -146,14 +202,10 @@ export async function speakEnglish(text: string, settings: AppSettings): Promise
   if (!cleaned) return
   stopSpeaking()
 
-  // Fallback to native browser TTS if no API key configured
+  const speed = settings.ttsSpeed || 1
+
   if (!settings.apiKey.trim()) {
-    if ('speechSynthesis' in window) {
-      const u = new SpeechSynthesisUtterance(cleaned)
-      u.lang = 'en-US'
-      u.rate = 0.96
-      window.speechSynthesis.speak(u)
-    }
+    speakWithBrowserFallback(cleaned, speed)
     return
   }
 
@@ -161,48 +213,50 @@ export async function speakEnglish(text: string, settings: AppSettings): Promise
   let url = ttsCache.get(cacheKey)
 
   if (!url) {
-    const res = await fetch('https://api.openai.com/v1/audio/speech', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${settings.apiKey.trim()}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: 'tts-1',
-        voice: settings.ttsVoice,
-        input: cleaned.slice(0, 1000),
-        response_format: 'mp3',
-      }),
-    })
+    try {
+      const res = await fetch('https://api.openai.com/v1/audio/speech', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${settings.apiKey.trim()}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: 'tts-1',
+          voice: settings.ttsVoice,
+          input: cleaned.slice(0, 1000),
+          response_format: 'mp3',
+        }),
+      })
 
-    if (!res.ok) {
-      // Fallback to browser TTS on quota/network error
-      if ('speechSynthesis' in window) {
-        const u = new SpeechSynthesisUtterance(cleaned)
-        u.lang = 'en-US'
-        window.speechSynthesis.speak(u)
+      if (!res.ok) {
+        speakWithBrowserFallback(cleaned, speed)
+        return
       }
+
+      const blob = await res.blob()
+      url = URL.createObjectURL(blob)
+      if (ttsCache.size >= 40) {
+        const oldest = ttsCache.keys().next().value
+        if (oldest) {
+          const oldUrl = ttsCache.get(oldest)
+          if (oldUrl) URL.revokeObjectURL(oldUrl)
+          ttsCache.delete(oldest)
+        }
+      }
+      ttsCache.set(cacheKey, url)
+    } catch {
+      speakWithBrowserFallback(cleaned, speed)
       return
     }
-
-    const blob = await res.blob()
-    url = URL.createObjectURL(blob)
-    if (ttsCache.size >= 30) {
-      const oldest = ttsCache.keys().next().value
-      if (oldest) {
-        const oldUrl = ttsCache.get(oldest)
-        if (oldUrl) URL.revokeObjectURL(oldUrl)
-        ttsCache.delete(oldest)
-      }
-    }
-    ttsCache.set(cacheKey, url)
   }
 
-  const audio = new Audio(url)
-  activeAudioEl = audio
+  const audio = getSharedAudio()
+  audio.muted = false
+  audio.src = url
+  audio.playbackRate = speed
   try {
     await audio.play()
   } catch {
-    // iOS Safari may block autoplay outside direct tap; user can tap Replay icon
+    // If Safari blocked autoplay after long delay, user can tap "Озвучить"
   }
 }

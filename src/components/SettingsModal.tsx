@@ -1,13 +1,21 @@
 import { useState } from 'react'
 import { Check, Download, KeyRound, Loader2, Upload, X } from 'lucide-react'
 import { testOpenAiKey } from '../lib/openai'
-import type { AppBackup, AppSettings, ContentPack, DailyStats, VocabCard } from '../types'
+import type {
+  AppBackup,
+  AppSettings,
+  ContentPack,
+  DailyStats,
+  IeltsHistoryEntry,
+  VocabCard,
+} from '../types'
 
 interface SettingsModalProps {
   settings: AppSettings
   cards: VocabCard[]
   contentPacks: ContentPack[]
   dailyStats: DailyStats[]
+  ieltsHistory: IeltsHistoryEntry[]
   onSaveSettings: (next: AppSettings) => void
   onRestoreBackup: (backup: AppBackup) => void
   onClose: () => void
@@ -18,6 +26,7 @@ export function SettingsModal({
   cards,
   contentPacks,
   dailyStats,
+  ieltsHistory,
   onSaveSettings,
   onRestoreBackup,
   onClose,
@@ -47,11 +56,12 @@ export function SettingsModal({
   const handleExportBackup = () => {
     const { apiKey: _omit, ...safeSettings } = draft
     const payload: AppBackup = {
-      version: 1,
+      version: 2,
       exportedAt: new Date().toISOString(),
       cards,
       contentPacks,
       dailyStats,
+      ieltsHistory,
       settings: safeSettings,
     }
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
@@ -79,8 +89,14 @@ export function SettingsModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-2 sm:items-center">
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-2 sm:items-center"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+    >
       <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-3xl border border-zinc-800 bg-zinc-950 p-4">
+        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-zinc-800 sm:hidden" />
         <div className="flex items-center justify-between">
           <h2 className="text-base font-bold text-zinc-100">Настройки CueLab</h2>
           <button type="button" onClick={onClose} className="rounded-xl p-1.5 text-zinc-400">
@@ -96,8 +112,7 @@ export function SettingsModal({
               Твой OpenAI API-ключ (BYOK)
             </div>
             <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
-              Хранится только в памяти этого браузера/iPhone и отправляется напрямую в OpenAI. Никаких
-              серверов-прокладок и подписок.
+              Хранится только в памяти этого iPhone/браузера и отправляется напрямую в OpenAI.
             </p>
             <input
               type="password"
@@ -112,7 +127,11 @@ export function SettingsModal({
               onClick={() => void handleTestKey()}
               className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-zinc-800 py-2 text-xs font-semibold text-zinc-100 disabled:opacity-40"
             >
-              {testing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5 text-emerald-400" />}
+              {testing ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Check className="h-3.5 w-3.5 text-emerald-400" />
+              )}
               Проверить и сохранить ключ
             </button>
             {testResult && (
@@ -156,6 +175,37 @@ export function SettingsModal({
             </div>
           </div>
 
+          {/* Daily New Limit & Speed */}
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="text-xs text-zinc-400">Новых слов/день (FSRS)</label>
+              <select
+                value={draft.dailyNewLimit}
+                onChange={(e) => setDraft({ ...draft, dailyNewLimit: Number(e.target.value) })}
+                className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2.5 text-xs text-zinc-100"
+              >
+                <option value={8}>8 / день (лайт)</option>
+                <option value={12}>12 / день (оптимум)</option>
+                <option value={20}>20 / день (интенсив)</option>
+                <option value={30}>30 / день (хардкор)</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-xs text-zinc-400">Скорость речи</label>
+              <select
+                value={draft.ttsSpeed}
+                onChange={(e) =>
+                  setDraft({ ...draft, ttsSpeed: Number(e.target.value) as 0.85 | 1 | 1.15 })
+                }
+                className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2.5 text-xs text-zinc-100"
+              >
+                <option value={0.85}>0.85x (разборчиво)</option>
+                <option value={1}>1.0x (норма)</option>
+                <option value={1.15}>1.15x (быстро)</option>
+              </select>
+            </div>
+          </div>
+
           <label className="flex items-center justify-between rounded-2xl border border-zinc-800 bg-zinc-900 px-3.5 py-3">
             <span className="text-xs font-medium text-zinc-200">
               Авто-озвучка ответов и карточек
@@ -178,12 +228,11 @@ export function SettingsModal({
             />
           </div>
 
-          {/* Backup (No sync conflicts!) */}
+          {/* Backup */}
           <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-3.5">
             <div className="text-xs font-bold text-zinc-200">Резервная копия (JSON)</div>
             <p className="mt-0.5 text-[11px] text-zinc-400">
-              Данные живут локально на айфоне — никаких конфликтов синхронизации. Раз в неделю можно
-              скидывать бэкап в Файлы iCloud.
+              Данные живут локально на айфоне — никаких конфликтов синхронизации.
             </p>
             <div className="mt-2.5 grid grid-cols-2 gap-2">
               <button
