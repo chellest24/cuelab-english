@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#09090b"/>
+  <rect x="28" y="28" width="456" height="456" rx="92" fill="#18181b" stroke="#27272a" stroke-width="8"/>
+  <!-- Studio EQ / Waveform bars -->
+  <rect x="116" y="210" width="34" height="92" rx="17" fill="#f59e0b" opacity="0.55"/>
+  <rect x="174" y="148" width="34" height="216" rx="17" fill="#f59e0b" opacity="0.8"/>
+  <rect x="239" y="108" width="34" height="296" rx="17" fill="#f59e0b"/>
+  <rect x="304" y="164" width="34" height="184" rx="17" fill="#f59e0b" opacity="0.8"/>
+  <rect x="362" y="216" width="34" height="80" rx="17" fill="#10b981"/>
+</svg>

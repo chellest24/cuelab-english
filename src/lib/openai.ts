@@ -1,0 +1,307 @@
+import type {
+  ExtractedPhrase,
+  IeltsSpeakingEvaluation,
+  IeltsWritingEvaluation,
+  VocabCategory,
+  VoiceFeedback,
+  VoiceMessage,
+  VoiceMode,
+} from '../types'
+
+const API_BASE = 'https://api.openai.com/v1'
+
+async function callJsonChat<T>(
+  apiKey: string,
+  model: string,
+  systemPrompt: string,
+  userContent: string,
+  temperature = 0.5,
+): Promise<T> {
+  const key = apiKey.trim()
+  if (!key) {
+    throw new Error('Вставь OpenAI API-ключ в Настройках (иконка шестерёнки справа сверху).')
+  }
+
+  const res = await fetch(`${API_BASE}/chat/completions`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${key}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model,
+      temperature,
+      response_format: { type: 'json_object' },
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userContent },
+      ],
+    }),
+  })
+
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`
+    try {
+      const errJson = (await res.json()) as { error?: { message?: string } }
+      if (errJson?.error?.message) detail = errJson.error.message
+    } catch {
+      // ignore
+    }
+    if (res.status === 401) {
+      throw new Error('Неверный OpenAI API-ключ. Проверь его в Настройках.')
+    }
+    throw new Error(`OpenAI ошибка: ${detail}`)
+  }
+
+  const data = (await res.json()) as {
+    choices?: Array<{ message?: { content?: string } }>
+  }
+  const raw = data.choices?.[0]?.message?.content
+  if (!raw) throw new Error('Пустой ответ от OpenAI.')
+
+  try {
+    return JSON.parse(raw) as T
+  } catch {
+    throw new Error('Не удалось разобрать JSON-ответ модели. Попробуй ещё раз.')
+  }
+}
+
+export async function testOpenAiKey(apiKey: string): Promise<void> {
+  const key = apiKey.trim()
+  if (!key) throw new Error('Ключ пустой.')
+  const res = await fetch(`${API_BASE}/models`, {
+    headers: { Authorization: `Bearer ${key}` },
+  })
+  if (!res.ok) {
+    throw new Error(res.status === 401 ? 'Ключ недействителен (401).' : `Ошибка проверки: HTTP ${res.status}`)
+  }
+}
+
+export async function transcribeAudio(apiKey: string, blob: Blob, ext: string): Promise<string> {
+  const key = apiKey.trim()
+  if (!key) {
+    throw new Error('Вставь OpenAI API-ключ в Настройках, чтобы распознавать речь.')
+  }
+
+  const form = new FormData()
+  form.append('file', blob, `recording.${ext || 'mp4'}`)
+  form.append('model', 'whisper-1')
+  form.append('language', 'en')
+
+  const res = await fetch(`${API_BASE}/audio/transcriptions`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${key}`,
+    },
+    body: form,
+  })
+
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`
+    try {
+      const err = (await res.json()) as { error?: { message?: string } }
+      if (err?.error?.message) detail = err.error.message
+    } catch {
+      // ignore
+    }
+    throw new Error(`Ошибка распознавания речи: ${detail}`)
+  }
+
+  const data = (await res.json()) as { text?: string }
+  const text = (data.text ?? '').trim()
+  if (!text) throw new Error('Речь не распозналась — проверь микрофон и скажи громче.')
+  return text
+}
+
+export interface EnrichedCardResult {
+  en: string
+  ru: string
+  nuance: string
+  examples: string[]
+  category: VocabCategory
+}
+
+export async function enrichVocabWithAi(
+  apiKey: string,
+  model: string,
+  input: string,
+): Promise<EnrichedCardResult> {
+  const system = `You are a blunt, high-signal English coach for a Russian-speaking sound engineer (currently B1, targeting B2+, IELTS, and admission to Saint Louis College of Music in Rome).
+Given an English or Russian word/phrase, return STRICT JSON:
+{
+  "en": "natural English phrase or idiom (fix typos if any)",
+  "ru": "concise natural Russian translation (not robotic dictionary gloss)",
+  "nuance": "1-2 short sentences in Russian: when natives actually use it, register, or typical Russian speaker mistake",
+  "examples": ["natural sentence 1 (audio/life/IELTS context)", "natural sentence 2"],
+  "category": "sound" | "ielts" | "mentalist" | "general"
+}`
+
+  return callJsonChat<EnrichedCardResult>(apiKey, model, system, `Phrase: ${input}`, 0.35)
+}
+
+export interface VoiceTurnResult {
+  feedback: VoiceFeedback
+  reply: string
+}
+
+const MODE_PERSONAS: Record<VoiceMode, string> = {
+  'saint-louis':
+    'You are an admissions interviewer at Saint Louis College of Music in Rome interviewing a Russian sound engineer applicant. Ask realistic, probing follow-up questions about their background, projects, why Rome/Saint Louis, musical taste, and career goals. Keep your reply concise (2-3 natural spoken sentences) so it flows like a real interview.',
+  'sound-eng':
+    'You are a senior mixing/recording engineer in an international studio talking shop with a fellow sound engineer. Push them to explain their technical choices clearly in English: signal flow, gain staging, EQ, compression (attack/release/ratio), phase, acoustics, mic placement, Pro Tools/DAW workflow. Reply in 2-3 crisp spoken sentences with one sharp follow-up question.',
+  'free-talk':
+    'You are a witty, sharp English-speaking friend chatting casually about cars, YouTube car builds, The Mentalist TV show, podcasts, or Reddit debates. Speak naturally with B2/C1 colloquial phrasing, contractions, and real energy. Keep replies to 2-3 punchy spoken sentences ending with an engaging question.',
+}
+
+export async function runVoiceSparringTurn(
+  apiKey: string,
+  model: string,
+  mode: VoiceMode,
+  history: VoiceMessage[],
+  userUtterance: string,
+): Promise<VoiceTurnResult> {
+  const system = `${MODE_PERSONAS[mode]}
+
+Also act as a brutally honest, objective Russian-speaking English coach evaluating the user's latest utterance. Do NOT flatter them. If they used a Russian calque, broken grammar, or vague vocabulary instead of proper terminology, call it out directly.
+
+Return STRICT JSON:
+{
+  "feedback": {
+    "honestNote": "1-2 short blunt sentences in Russian assessing clarity and naturalness of this answer",
+    "errors": ["max 3 concrete mistakes in Russian with exact fix, or empty array if genuinely clean"],
+    "upgrades": [
+      {
+        "original": "weak or awkward snippet from user",
+        "native": "how a native speaker / audio pro would actually say it",
+        "ru": "concise Russian meaning of the upgraded phrase",
+        "why": "short Russian note why this sounds better"
+      }
+    ]
+  },
+  "reply": "your next spoken response in English (2-3 natural sentences)"
+}`
+
+  const compactHistory = history
+    .slice(-8)
+    .map((m) => `${m.role === 'interviewer' ? 'Interviewer' : 'User'}: ${m.text}`)
+    .join('\n')
+
+  const prompt = `Conversation so far:\n${compactHistory}\n\nUser's latest spoken answer:\n${userUtterance}`
+  return callJsonChat<VoiceTurnResult>(apiKey, model, system, prompt, 0.55)
+}
+
+export async function evaluateIeltsSpeakingTurn(
+  apiKey: string,
+  model: string,
+  part: 'part1' | 'part2' | 'part3',
+  topicPrompt: string,
+  userUtterance: string,
+): Promise<IeltsSpeakingEvaluation> {
+  const system = `You are a strict, certified IELTS Speaking examiner (no score inflation!).
+The candidate currently sits around B1 (IELTS ~5.0) and wants to reach Band 6.5+ before February.
+Evaluate their spoken transcript for IELTS Speaking ${part.toUpperCase()} strictly against official IELTS band descriptors.
+Be objective and blunt in Russian for coaching notes, while keeping nextQuestion in natural examiner English.
+
+Return STRICT JSON:
+{
+  "overallBand": 5.5,
+  "fluencyCoherence": 5.5,
+  "lexicalResource": 5.0,
+  "grammaticalRange": 5.5,
+  "pronunciationNote": "short Russian note on pacing/fillers/clarity based on transcript patterns (note honestly that Whisper transcript can't hear exact phonemes)",
+  "hardTruth": "2 blunt sentences in Russian explaining what exact bottleneck keeps them at this band and the fastest way to add +0.5/+1.0",
+  "errors": ["up to 3 concrete grammar/lexical errors in Russian"],
+  "upgrades": [
+    {
+      "original": "user's basic B1 phrase",
+      "native": "Band 7.0+ natural upgrade",
+      "ru": "concise Russian translation",
+      "why": "why this boosts Lexical Resource or Coherence"
+    }
+  ],
+  "nextQuestion": "1 realistic examiner follow-up question in English"
+}`
+
+  const user = `IELTS ${part.toUpperCase()} prompt:\n${topicPrompt}\n\nCandidate transcript:\n${userUtterance}`
+  return callJsonChat<IeltsSpeakingEvaluation>(apiKey, model, system, user, 0.35)
+}
+
+export async function evaluateIeltsWriting(
+  apiKey: string,
+  model: string,
+  taskType: 'task2' | 'task1',
+  topicPrompt: string,
+  essay: string,
+): Promise<IeltsWritingEvaluation> {
+  const system = `You are a strict, certified IELTS Writing examiner. Do NOT inflate band scores.
+Score using official IELTS 0.5 increments across all 4 criteria: Task Response/Achievement, Coherence & Cohesion, Lexical Resource, Grammatical Range & Accuracy.
+All feedback/explanations must be blunt, concrete, and in Russian.
+
+Return STRICT JSON:
+{
+  "overallBand": 5.5,
+  "taskResponse": 5.5,
+  "coherenceCohesion": 5.5,
+  "lexicalResource": 5.0,
+  "grammaticalRange": 5.5,
+  "hardTruth": "2-3 blunt sentences in Russian explaining the biggest band killers (word count, weak thesis, repetitive vocab, broken clauses)",
+  "errors": ["up to 5 specific errors in Russian"],
+  "rewrites": [
+    {
+      "before": "exact weak sentence from the essay",
+      "after": "Band 7.5 clean rewrite",
+      "why": "short Russian explanation of what improved"
+    }
+  ],
+  "upgrades": [
+    {
+      "original": "weak phrase from essay",
+      "native": "stronger academic/natural collocation",
+      "ru": "Russian translation",
+      "why": "short Russian note"
+    }
+  ]
+}`
+
+  const wordCount = essay.trim().split(/\s+/).filter(Boolean).length
+  const user = `Task (${taskType.toUpperCase()}):\n${topicPrompt}\n\nWord count: ${wordCount}\n\nEssay:\n${essay}`
+  return callJsonChat<IeltsWritingEvaluation>(apiKey, model, system, user, 0.3)
+}
+
+export async function extractPhrasesFromContent(
+  apiKey: string,
+  model: string,
+  title: string,
+  sourceType: 'srt' | 'reddit' | 'youtube' | 'text',
+  cleanedText: string,
+): Promise<ExtractedPhrase[]> {
+  const system = `You are an expert SLA (Second Language Acquisition) curator designing a 5-minute pre-watch/pre-read vocabulary pack for a Russian learner at B1 (DET 85) aiming for B2.
+Extract 14 to 18 HIGH-VALUE multi-word expressions, phrasal verbs, idioms, slang, or sharp B2 words from the provided ${sourceType} text.
+RULES:
+- SKIP trivial A1/A2 words (like "important", "always", "police", "drive").
+- SKIP proper nouns and character names.
+- Prefer real conversational phrases, phrasal verbs, and idioms that make fast native speech hard to follow.
+- Every item MUST include a short verbatim quote from the text showing how it was actually used.
+
+Return STRICT JSON:
+{
+  "phrases": [
+    {
+      "en": "the expression or phrasal verb in base form",
+      "ru": "natural Russian translation (match the tone, including colloquial)",
+      "nuance": "1 short Russian sentence explaining usage or tone",
+      "quote": "short exact quote from the source text",
+      "level": "B1" | "B2" | "C1"
+    }
+  ]
+}`
+
+  const data = await callJsonChat<{ phrases: ExtractedPhrase[] }>(
+    apiKey,
+    model,
+    system,
+    `Source title: ${title}\n\nText:\n${cleanedText}`,
+    0.35,
+  )
+  return Array.isArray(data.phrases) ? data.phrases : []
+}
