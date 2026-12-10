@@ -1,10 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Check,
+  ChevronRight,
+  ClipboardCheck,
+  Headphones,
   Keyboard,
   Lightbulb,
   Loader2,
   Mic,
+  Play,
   Plus,
   RefreshCw,
   Send,
@@ -21,6 +25,7 @@ import {
   type ActiveRecorder,
 } from '../lib/audio'
 import {
+  debriefVoiceSession,
   getSpeakingHints,
   runVoiceSparringTurn,
   transcribeAudio,
@@ -30,15 +35,18 @@ import type {
   AppRoute,
   AppSettings,
   PhraseUpgrade,
+  VocabCard,
   VocabCategory,
   VoiceMessage,
   VoiceMode,
+  VoiceSessionDebrief,
   VoiceSessionsMap,
 } from '../types'
 
 interface VoiceTabProps {
   routeSub?: string
   sessions: VoiceSessionsMap
+  cards: VocabCard[]
   settings: AppSettings
   onUpdateSessions: (next: VoiceSessionsMap) => void
   onUpdateSettings: (next: AppSettings) => void
@@ -56,14 +64,18 @@ interface VoiceTabProps {
   onNotify: (kind: 'success' | 'error' | 'info', text: string) => void
 }
 
-const MODE_META: Array<{ id: VoiceMode; label: string; sub: string; category: VocabCategory }> = [
-  { id: 'saint-louis', label: 'Saint Louis', sub: 'Интервью Рим', category: 'sound' },
-  { id: 'sound-eng', label: 'Звукореж', sub: 'Студия / тех', category: 'sound' },
-  { id: 'free-talk', label: 'Свободный', sub: 'Тачки / сериал', category: 'mentalist' },
+type VoiceSubView = VoiceMode | 'shadow'
+
+const MODE_META: Array<{ id: VoiceSubView; label: string; sub: string; category: VocabCategory }> = [
+  { id: 'saint-louis', label: 'Saint Louis', sub: 'Интервью', category: 'sound' },
+  { id: 'sound-eng', label: 'Звукореж', sub: 'Студия', category: 'sound' },
+  { id: 'free-talk', label: 'Трёп', sub: 'Тачки/сериал', category: 'mentalist' },
+  { id: 'shadow', label: 'A/B Эхо', sub: 'Shadowing', category: 'sound' },
 ]
 
-function isValidMode(v?: string): v is VoiceMode {
-  return v === 'saint-louis' || v === 'sound-eng' || v === 'free-talk'
+function parseVoiceSub(v?: string): VoiceSubView {
+  if (v === 'saint-louis' || v === 'sound-eng' || v === 'free-talk' || v === 'shadow') return v
+  return 'saint-louis'
 }
 
 function pickPrompt(mode: VoiceMode, avoid?: string): string {
@@ -75,6 +87,7 @@ function pickPrompt(mode: VoiceMode, avoid?: string): string {
 export function VoiceTab({
   routeSub,
   sessions,
+  cards,
   settings,
   onUpdateSessions,
   onUpdateSettings,
@@ -84,8 +97,9 @@ export function VoiceTab({
   onOpenSettings,
   onNotify,
 }: VoiceTabProps) {
-  const mode: VoiceMode = isValidMode(routeSub) ? routeSub : 'saint-louis'
-  const messages = sessions[mode]
+  const subView = parseVoiceSub(routeSub)
+  const chatMode: VoiceMode = subView === 'shadow' ? 'saint-louis' : subView
+  const messages = sessions[chatMode]
 
   const [recording, setRecording] = useState(false)
   const [elapsedSec, setElapsedSec] = useState(0)
@@ -97,21 +111,35 @@ export function VoiceTab({
   const [savedKeys, setSavedKeys] = useState<Record<string, boolean>>({})
   const [hints, setHints] = useState<SpeakingHint[] | null>(null)
   const [loadingHints, setLoadingHints] = useState(false)
+  const [debrief, setDebrief] = useState<VoiceSessionDebrief | null>(null)
+  const [loadingDebrief, setLoadingDebrief] = useState(false)
+
+  // A/B Shadowing state (works $0 offline with local blob playback!)
+  const shadowPool = useMemo(() => {
+    return cards
+      .filter((c) => !c.deletedAt && c.examples.length > 0)
+      .sort((a, b) => (a.category === 'sound' ? -1 : b.category === 'sound' ? 1 : 0))
+  }, [cards])
+  const [shadowIdx, setShadowIdx] = useState(0)
+  const [shadowTakeUrl, setShadowTakeUrl] = useState<string | null>(null)
+  const [shadowRecording, setShadowRecording] = useState(false)
+  const shadowAudioRef = useRef<HTMLAudioElement | null>(null)
 
   const recorderRef = useRef<ActiveRecorder | null>(null)
   const endRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages.length, busyStage, hints])
+  }, [messages.length, busyStage, hints, debrief])
 
   useEffect(() => {
     setHints(null)
     setError(null)
-  }, [mode])
+    setDebrief(null)
+  }, [subView])
 
   useEffect(() => {
-    if (!recording) return
+    if (!recording && !shadowRecording) return
     const start = Date.now()
     const timer = window.setInterval(() => {
       setElapsedSec(Math.floor((Date.now() - start) / 1000))
@@ -120,14 +148,15 @@ export function VoiceTab({
       }
     }, 90)
     return () => window.clearInterval(timer)
-  }, [recording])
+  }, [recording, shadowRecording])
 
   useEffect(() => {
     return () => {
       recorderRef.current?.cancel()
       stopSpeaking()
+      if (shadowTakeUrl) URL.revokeObjectURL(shadowTakeUrl)
     }
-  }, [])
+  }, [shadowTakeUrl])
 
   const setModeMessages = (targetMode: VoiceMode, nextMessages: VoiceMessage[]) => {
     onUpdateSessions({
@@ -136,12 +165,13 @@ export function VoiceTab({
     })
   }
 
-  const switchMode = (nextMode: VoiceMode) => {
+  const switchSub = (next: VoiceSubView) => {
     stopSpeaking()
     recorderRef.current?.cancel()
     recorderRef.current = null
     setRecording(false)
-    onNavigate({ tab: 'voice', sub: nextMode })
+    setShadowRecording(false)
+    onNavigate({ tab: 'voice', sub: next })
   }
 
   const resetCurrentQuestion = () => {
@@ -151,8 +181,9 @@ export function VoiceTab({
     setRecording(false)
     setError(null)
     setHints(null)
-    const firstQ = pickPrompt(mode, messages[0]?.text)
-    setModeMessages(mode, [
+    setDebrief(null)
+    const firstQ = pickPrompt(chatMode, messages[0]?.text)
+    setModeMessages(chatMode, [
       {
         id: `init-${Date.now()}`,
         role: 'interviewer',
@@ -160,7 +191,7 @@ export function VoiceTab({
         timestamp: Date.now(),
       },
     ])
-    onNotify('info', 'Новый вопрос загружен')
+    onNotify('info', 'Новая тема загружена')
   }
 
   const cycleSpeed = () => {
@@ -175,12 +206,34 @@ export function VoiceTab({
     if (!lastInterviewer) return
     setLoadingHints(true)
     try {
-      const res = await getSpeakingHints(settings.apiKey, settings.model, lastInterviewer.text, mode)
+      const res = await getSpeakingHints(
+        settings.apiKey,
+        settings.model,
+        lastInterviewer.text,
+        chatMode,
+      )
       setHints(res)
     } catch {
       onNotify('error', 'Не удалось загрузить подсказки')
     } finally {
       setLoadingHints(false)
+    }
+  }
+
+  const handleRunDebrief = async () => {
+    if (!settings.apiKey.trim()) {
+      onOpenSettings()
+      return
+    }
+    setLoadingDebrief(true)
+    setError(null)
+    try {
+      const res = await debriefVoiceSession(settings.apiKey, settings.model, chatMode, messages)
+      setDebrief(res)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Ошибка подведения итогов.')
+    } finally {
+      setLoadingDebrief(false)
     }
   }
 
@@ -195,14 +248,14 @@ export function VoiceTab({
       ...messages,
       { id: userMsgId, role: 'user', text: clean, timestamp: Date.now() },
     ]
-    setModeMessages(mode, pending)
+    setModeMessages(chatMode, pending)
     setBusyStage('Разбираю ответ и готовлю вопрос...')
 
     try {
       const result = await runVoiceSparringTurn(
         settings.apiKey,
         settings.model,
-        mode,
+        chatMode,
         messages,
         clean,
       )
@@ -223,7 +276,7 @@ export function VoiceTab({
           timestamp: Date.now() + 1,
         },
       ]
-      setModeMessages(mode, updated)
+      setModeMessages(chatMode, updated)
       onVoiceTurnCompleted()
 
       if (settings.autoSpeak) {
@@ -281,45 +334,92 @@ export function VoiceTab({
     setVuLevel(0)
   }
 
+  // A/B Shadowing record & local playback ($0 API cost!)
+  const startShadowTake = async () => {
+    unlockAudioPlayback()
+    stopSpeaking()
+    setError(null)
+    try {
+      const rec = await startAudioRecording()
+      recorderRef.current = rec
+      setElapsedSec(0)
+      setVuLevel(0)
+      setShadowRecording(true)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Нет доступа к микрофону.')
+    }
+  }
+
+  const stopShadowTake = async () => {
+    if (!recorderRef.current) return
+    setShadowRecording(false)
+    setVuLevel(0)
+    try {
+      const { blob } = await recorderRef.current.stop()
+      recorderRef.current = null
+      if (shadowTakeUrl) URL.revokeObjectURL(shadowTakeUrl)
+      const url = URL.createObjectURL(blob)
+      setShadowTakeUrl(url)
+      onVoiceTurnCompleted()
+      onNotify('success', 'Тейк B записан — жми A и B для сравнения!')
+    } catch (err) {
+      recorderRef.current = null
+      setError(err instanceof Error ? err.message : 'Слишком короткий тейк.')
+    }
+  }
+
+  const playShadowTakeB = () => {
+    if (!shadowTakeUrl) return
+    stopSpeaking()
+    if (!shadowAudioRef.current) {
+      shadowAudioRef.current = new Audio()
+    }
+    shadowAudioRef.current.src = shadowTakeUrl
+    void shadowAudioRef.current.play().catch(() => undefined)
+  }
+
   const handleSaveUpgrade = (upgrade: PhraseUpgrade) => {
     const key = upgrade.native.toLowerCase()
-    const meta = MODE_META.find((m) => m.id === mode)
+    const meta = MODE_META.find((m) => m.id === subView)
     const added = onSavePhrase({
       en: upgrade.native,
       ru: upgrade.ru,
       nuance: upgrade.why,
       examples: [upgrade.native],
       category: meta?.category ?? 'general',
-      source: `Голос: ${meta?.label ?? mode}`,
+      source: `Голос: ${meta?.label ?? subView}`,
     })
     setSavedKeys((prev) => ({ ...prev, [key]: true }))
-    onNotify(added ? 'success' : 'info', added ? 'Добавлено в FSRS' : 'Уже есть в твоей базе FSRS')
+    onNotify(added ? 'success' : 'info', added ? 'Добавлено в FSRS' : 'Уже есть в базе FSRS')
   }
 
+  const userTurnsCount = messages.filter((m) => m.role === 'user').length
   const formatSec = (s: number) =>
     `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 
+  const activeShadowCard = shadowPool[shadowIdx % Math.max(1, shadowPool.length)]
+
   return (
     <div className="flex h-full flex-col">
-      {/* Mode selector + speed + reset */}
+      {/* 4-mode bar + speed + reset */}
       <div className="shrink-0 border-b border-zinc-800/80 bg-zinc-950/90 px-3 py-2.5">
         <div className="flex items-center gap-1.5">
-          <div className="grid flex-1 grid-cols-3 gap-1.5">
+          <div className="grid flex-1 grid-cols-4 gap-1">
             {MODE_META.map((m) => {
-              const active = mode === m.id
+              const active = subView === m.id
               return (
                 <button
                   key={m.id}
                   type="button"
-                  onClick={() => switchMode(m.id)}
-                  className={`rounded-xl px-2 py-2 text-left transition active:scale-[0.98] ${
+                  onClick={() => switchSub(m.id)}
+                  className={`rounded-xl px-1.5 py-2 text-left transition active:scale-[0.98] ${
                     active
                       ? 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/50'
                       : 'bg-zinc-900 text-zinc-400 active:bg-zinc-800'
                   }`}
                 >
-                  <div className="truncate text-xs font-bold">{m.label}</div>
-                  <div className="truncate text-[10px] opacity-75">{m.sub}</div>
+                  <div className="truncate text-[11px] font-bold">{m.label}</div>
+                  <div className="truncate text-[9px] opacity-75">{m.sub}</div>
                 </button>
               )
             })}
@@ -328,317 +428,530 @@ export function VoiceTab({
             type="button"
             onClick={cycleSpeed}
             title="Скорость речи"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-zinc-900 font-mono text-[11px] font-bold text-zinc-300 ring-1 ring-zinc-800 active:bg-zinc-800"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-zinc-900 font-mono text-[11px] font-bold text-zinc-300 ring-1 ring-zinc-800 active:bg-zinc-800"
           >
             {settings.ttsSpeed}x
           </button>
-          <button
-            type="button"
-            onClick={resetCurrentQuestion}
-            title="Новый вопрос"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-zinc-900 text-zinc-300 ring-1 ring-zinc-800 active:bg-zinc-800"
-          >
-            <RefreshCw className="h-4 w-4" />
-          </button>
+          {subView !== 'shadow' && (
+            <button
+              type="button"
+              onClick={resetCurrentQuestion}
+              title="Новый вопрос"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-zinc-900 text-zinc-300 ring-1 ring-zinc-800 active:bg-zinc-800"
+            >
+              <RefreshCw className="h-4 w-4" />
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Conversation feed */}
-      <div className="flex-1 space-y-3 overflow-y-auto px-3.5 py-3.5">
-        {messages.map((msg) => (
-          <div key={msg.id} className="space-y-2">
-            {msg.role === 'interviewer' ? (
-              <div className="max-w-[94%] rounded-2xl rounded-tl-md border border-zinc-800 bg-zinc-900 p-3.5 shadow-sm">
-                <div className="mb-1.5 flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
-                    {mode === 'saint-louis'
-                      ? 'Saint Louis Admissions'
-                      : mode === 'sound-eng'
-                        ? 'Senior Audio Engineer'
-                        : 'Native Buddy'}
+      {/* A/B SHADOWING STUDIO MODE */}
+      {subView === 'shadow' ? (
+        <div className="flex flex-1 flex-col justify-between gap-3 overflow-y-auto px-3.5 py-3.5">
+          {activeShadowCard ? (
+            <>
+              <div className="flex flex-1 flex-col justify-center rounded-3xl border border-zinc-800 bg-gradient-to-b from-zinc-900 to-zinc-950 p-5">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-300">
+                    <Headphones className="h-3.5 w-3.5" />
+                    A/B Shadowing ({(shadowIdx % shadowPool.length) + 1}/{shadowPool.length})
                   </span>
+                  <span className="font-mono text-[10px] text-zinc-500">0$ · локальный A/B</span>
+                </div>
+
+                <div className="mt-5">
+                  <div className="text-xs font-bold text-amber-300">{activeShadowCard.en}</div>
+                  {activeShadowCard.phonetic && (
+                    <div className="mt-0.5 font-mono text-xs text-zinc-400">
+                      /{activeShadowCard.phonetic}/
+                    </div>
+                  )}
+                  <p className="mt-4 text-xl font-bold leading-snug text-zinc-50">
+                    «{activeShadowCard.examples[0]}»
+                  </p>
+                  <p className="mt-2.5 text-xs text-zinc-400">{activeShadowCard.ru}</p>
+                </div>
+
+                {activeShadowCard.trap && (
+                  <div className="mt-4 rounded-xl border border-rose-500/25 bg-rose-500/8 px-3 py-2 text-[11px] text-rose-200">
+                    {activeShadowCard.trap}
+                  </div>
+                )}
+
+                {/* A / B Reference Comparison Deck */}
+                <div className="mt-6 grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={() => {
                       unlockAudioPlayback()
-                      void speakEnglish(msg.text, settings)
+                      void speakEnglish(activeShadowCard.examples[0], settings)
                     }}
-                    className="flex items-center gap-1 rounded-lg bg-zinc-800 px-2.5 py-1 text-[11px] font-medium text-zinc-200 active:bg-zinc-700"
+                    className="flex flex-col items-center justify-center rounded-2xl border border-amber-500/40 bg-amber-500/12 py-3.5 text-amber-200 active:scale-[0.98]"
                   >
-                    <Volume2 className="h-3.5 w-3.5 text-amber-400" />
-                    Озвучить
+                    <div className="flex items-center gap-1.5 font-mono text-sm font-black">
+                      <Volume2 className="h-4 w-4" />A · РЕФЕРЕНС
+                    </div>
+                    <span className="mt-0.5 text-[10px] opacity-75">
+                      Носитель ({settings.ttsSpeed}x)
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!shadowTakeUrl}
+                    onClick={playShadowTakeB}
+                    className={`flex flex-col items-center justify-center rounded-2xl border py-3.5 active:scale-[0.98] ${
+                      shadowTakeUrl
+                        ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-200'
+                        : 'border-zinc-800 bg-zinc-900 text-zinc-600'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 font-mono text-sm font-black">
+                      <Play className="h-4 w-4 fill-current" />B · ТВОЙ ТЕЙК
+                    </div>
+                    <span className="mt-0.5 text-[10px] opacity-75">
+                      {shadowTakeUrl ? 'Сравнить интонацию' : 'Сначала запиши'}
+                    </span>
                   </button>
                 </div>
-                <p className="text-[15px] leading-relaxed text-zinc-100">{msg.text}</p>
               </div>
-            ) : (
-              <div className="ml-auto max-w-[94%] space-y-2">
-                <div className="rounded-2xl rounded-tr-md bg-amber-500/15 p-3.5 ring-1 ring-amber-500/30">
-                  <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-amber-300/80">
-                    Твой ответ
-                  </div>
-                  <p className="text-[15px] leading-relaxed text-zinc-100">{msg.text}</p>
+
+              {error && (
+                <div className="rounded-xl bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+                  {error}
                 </div>
+              )}
 
-                {msg.feedback && (
-                  <div className="rounded-2xl border border-zinc-800 bg-zinc-900/95 p-3.5 text-sm">
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                      Честный разбор
+              {/* Shadowing record + next */}
+              <div className="flex items-center gap-2">
+                {shadowRecording ? (
+                  <>
+                    <div className="flex h-12 flex-1 items-center justify-between rounded-2xl border border-rose-500/40 bg-rose-500/10 px-3.5">
+                      <span className="flex items-center gap-1.5 text-xs font-bold text-rose-300">
+                        <span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" />
+                        REC TAKE B
+                      </span>
+                      <span className="font-mono text-xs text-rose-200">
+                        {formatSec(elapsedSec)}
+                      </span>
                     </div>
-                    <p className="mt-1 text-[13px] leading-relaxed text-zinc-200">
-                      {msg.feedback.honestNote}
+                    <button
+                      type="button"
+                      onClick={() => void stopShadowTake()}
+                      className="flex h-12 items-center gap-1.5 rounded-2xl bg-rose-500 px-5 text-xs font-bold text-white"
+                    >
+                      <Square className="h-4 w-4 fill-current" />
+                      Стоп
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => void startShadowTake()}
+                      className="flex h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-amber-500 text-sm font-bold text-zinc-950 active:scale-[0.99]"
+                    >
+                      <Mic className="h-5 w-5" />
+                      {shadowTakeUrl ? 'Перезаписать тейк B' : 'Повторить вслух (Тейк B)'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        stopSpeaking()
+                        if (shadowTakeUrl) URL.revokeObjectURL(shadowTakeUrl)
+                        setShadowTakeUrl(null)
+                        setShadowIdx((i) => i + 1)
+                      }}
+                      className="flex h-12 items-center gap-1 rounded-2xl bg-zinc-900 px-4 text-xs font-bold text-zinc-200 ring-1 ring-zinc-800 active:bg-zinc-800"
+                    >
+                      Дальше
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </>
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="p-6 text-center text-xs text-zinc-500">Нет карточек с примерами.</div>
+          )}
+        </div>
+      ) : (
+        /* INTERVIEW / TECH / FREE TALK MODE */
+        <>
+          <div className="flex-1 space-y-3 overflow-y-auto px-3.5 py-3.5">
+            {messages.map((msg) => (
+              <div key={msg.id} className="space-y-2">
+                {msg.role === 'interviewer' ? (
+                  <div className="max-w-[94%] rounded-2xl rounded-tl-md border border-zinc-800 bg-zinc-900 p-3.5 shadow-sm">
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
+                        {chatMode === 'saint-louis'
+                          ? 'Saint Louis Admissions'
+                          : chatMode === 'sound-eng'
+                            ? 'Senior Audio Engineer'
+                            : 'Native Buddy'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          unlockAudioPlayback()
+                          void speakEnglish(msg.text, settings)
+                        }}
+                        className="flex items-center gap-1 rounded-lg bg-zinc-800 px-2.5 py-1 text-[11px] font-medium text-zinc-200 active:bg-zinc-700"
+                      >
+                        <Volume2 className="h-3.5 w-3.5 text-amber-400" />
+                        Озвучить
+                      </button>
+                    </div>
+                    <p className="select-text text-[15px] leading-relaxed text-zinc-100">
+                      {msg.text}
                     </p>
-
-                    {msg.feedback.errors.length > 0 && (
-                      <div className="mt-2.5 space-y-1">
-                        {msg.feedback.errors.map((e, i) => (
-                          <div
-                            key={i}
-                            className="rounded-lg bg-rose-500/10 px-2.5 py-1.5 text-xs text-rose-200 ring-1 ring-rose-500/20"
-                          >
-                            {e}
-                          </div>
-                        ))}
+                  </div>
+                ) : (
+                  <div className="ml-auto max-w-[94%] space-y-2">
+                    <div className="rounded-2xl rounded-tr-md bg-amber-500/15 p-3.5 ring-1 ring-amber-500/30">
+                      <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-amber-300/80">
+                        Твой ответ
                       </div>
-                    )}
+                      <p className="select-text text-[15px] leading-relaxed text-zinc-100">
+                        {msg.text}
+                      </p>
+                    </div>
 
-                    {msg.feedback.upgrades.length > 0 && (
-                      <div className="mt-2.5 space-y-2">
-                        <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
-                          Как сказал бы носитель / профи
+                    {msg.feedback && (
+                      <div className="rounded-2xl border border-zinc-800 bg-zinc-900/95 p-3.5 text-sm">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                          Честный разбор
                         </div>
-                        {msg.feedback.upgrades.map((u, idx) => {
-                          const saved = savedKeys[u.native.toLowerCase()]
-                          return (
-                            <div
-                              key={idx}
-                              className="rounded-xl border border-zinc-800 bg-zinc-950 p-2.5"
-                            >
-                              {u.original && (
-                                <div className="text-[11px] text-zinc-500 line-through">
-                                  {u.original}
-                                </div>
-                              )}
-                              <div className="mt-0.5 text-[13px] font-semibold text-emerald-300">
-                                {u.native}
+                        <p className="mt-1 text-[13px] leading-relaxed text-zinc-200">
+                          {msg.feedback.honestNote}
+                        </p>
+
+                        {msg.feedback.errors.length > 0 && (
+                          <div className="mt-2.5 space-y-1">
+                            {msg.feedback.errors.map((e, i) => (
+                              <div
+                                key={i}
+                                className="rounded-lg bg-rose-500/10 px-2.5 py-1.5 text-xs text-rose-200 ring-1 ring-rose-500/20"
+                              >
+                                {e}
                               </div>
-                              <div className="mt-0.5 text-xs text-zinc-400">
-                                {u.ru} — <span className="text-zinc-500">{u.why}</span>
-                              </div>
-                              <div className="mt-2 flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    unlockAudioPlayback()
-                                    void speakEnglish(u.native, settings)
-                                  }}
-                                  className="flex items-center gap-1 rounded-lg bg-zinc-800 px-2.5 py-1.5 text-[11px] text-zinc-200"
-                                >
-                                  <Volume2 className="h-3.5 w-3.5" />
-                                  Слушать
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={saved}
-                                  onClick={() => handleSaveUpgrade(u)}
-                                  className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold ${
-                                    saved
-                                      ? 'bg-emerald-500/20 text-emerald-300'
-                                      : 'bg-amber-500/20 text-amber-300 active:bg-amber-500/30'
-                                  }`}
-                                >
-                                  {saved ? (
-                                    <>
-                                      <Check className="h-3.5 w-3.5" />В FSRS
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Plus className="h-3.5 w-3.5" />В FSRS
-                                    </>
-                                  )}
-                                </button>
-                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        {msg.feedback.upgrades.length > 0 && (
+                          <div className="mt-2.5 space-y-2">
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
+                              Как сказал бы носитель / профи
                             </div>
-                          )
-                        })}
+                            {msg.feedback.upgrades.map((u, idx) => {
+                              const saved = savedKeys[u.native.toLowerCase()]
+                              return (
+                                <div
+                                  key={idx}
+                                  className="rounded-xl border border-zinc-800 bg-zinc-950 p-2.5"
+                                >
+                                  {u.original && (
+                                    <div className="text-[11px] text-zinc-500 line-through">
+                                      {u.original}
+                                    </div>
+                                  )}
+                                  <div className="mt-0.5 select-text text-[13px] font-semibold text-emerald-300">
+                                    {u.native}
+                                  </div>
+                                  <div className="mt-0.5 text-xs text-zinc-400">
+                                    {u.ru} — <span className="text-zinc-500">{u.why}</span>
+                                  </div>
+                                  <div className="mt-2 flex items-center gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        unlockAudioPlayback()
+                                        void speakEnglish(u.native, settings)
+                                      }}
+                                      className="flex items-center gap-1 rounded-lg bg-zinc-800 px-2.5 py-1.5 text-[11px] text-zinc-200"
+                                    >
+                                      <Volume2 className="h-3.5 w-3.5" />
+                                      Слушать
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={saved}
+                                      onClick={() => handleSaveUpgrade(u)}
+                                      className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold ${
+                                        saved
+                                          ? 'bg-emerald-500/20 text-emerald-300'
+                                          : 'bg-amber-500/20 text-amber-300 active:bg-amber-500/30'
+                                      }`}
+                                    >
+                                      {saved ? (
+                                        <>
+                                          <Check className="h-3.5 w-3.5" />В FSRS
+                                        </>
+                                      ) : (
+                                        <>
+                                          <Plus className="h-3.5 w-3.5" />В FSRS
+                                        </>
+                                      )}
+                                    </button>
+                                  </div>
+                                </div>
+                              )
+                            })}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
                 )}
               </div>
-            )}
-          </div>
-        ))}
+            ))}
 
-        {/* Anti-freeze 3 speaking cues */}
-        <div className="pt-1">
-          {!hints ? (
-            <button
-              type="button"
-              disabled={loadingHints}
-              onClick={() => void handleRequestHints()}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-xs font-medium text-zinc-400 active:bg-zinc-800 active:text-zinc-200"
-            >
-              {loadingHints ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-400" />
-              ) : (
-                <Lightbulb className="h-3.5 w-3.5 text-amber-400" />
-              )}
-              Завис? Показать 3 опорные фразы
-            </button>
-          ) : (
-            <div className="rounded-2xl border border-amber-500/30 bg-amber-500/8 p-3">
-              <div className="mb-2 flex items-center justify-between">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
-                  Опоры для старта ответа (тап — озвучить)
-                </span>
+            {/* Session Debrief Verdict Card */}
+            {debrief && (
+              <div className="rounded-3xl border border-amber-500/40 bg-zinc-900 p-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-amber-300">
+                    Итог сессии
+                  </span>
+                  <span className="rounded-xl bg-amber-500/20 px-2.5 py-1 font-mono text-sm font-black text-amber-300">
+                    Готовность: {debrief.readinessScore}%
+                  </span>
+                </div>
+                <p className="mt-2 text-xs leading-relaxed text-zinc-100">{debrief.verdict}</p>
+                {debrief.strengths.length > 0 && (
+                  <div className="mt-2.5 space-y-1">
+                    {debrief.strengths.map((s, i) => (
+                      <div key={i} className="text-xs text-emerald-300">
+                        + {s}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {debrief.blockers.length > 0 && (
+                  <div className="mt-2 space-y-1">
+                    {debrief.blockers.map((b, i) => (
+                      <div key={i} className="text-xs text-rose-300">
+                        − {b}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {debrief.topPhrases?.length > 0 && (
+                  <div className="mt-3 space-y-1.5 border-t border-zinc-800 pt-2.5">
+                    {debrief.topPhrases.map((p, i) => {
+                      const saved = savedKeys[p.native.toLowerCase()]
+                      return (
+                        <div
+                          key={i}
+                          className="flex items-center justify-between gap-2 rounded-xl bg-zinc-950 p-2"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-emerald-300">{p.native}</div>
+                            <div className="text-[11px] text-zinc-400">{p.ru}</div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={saved}
+                            onClick={() => handleSaveUpgrade(p)}
+                            className="shrink-0 rounded-lg bg-amber-500/20 px-2 py-1 text-[11px] font-bold text-amber-300 disabled:opacity-50"
+                          >
+                            {saved ? '✓' : '+ FSRS'}
+                          </button>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Helper row: Hints + Session Debrief */}
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              {!hints ? (
                 <button
                   type="button"
-                  onClick={() => setHints(null)}
-                  className="text-zinc-500"
+                  disabled={loadingHints}
+                  onClick={() => void handleRequestHints()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-xs font-medium text-zinc-400 active:bg-zinc-800 active:text-zinc-200"
                 >
-                  <X className="h-3.5 w-3.5" />
+                  {loadingHints ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-400" />
+                  ) : (
+                    <Lightbulb className="h-3.5 w-3.5 text-amber-400" />
+                  )}
+                  Завис? 3 опоры
+                </button>
+              ) : null}
+
+              {userTurnsCount >= 2 && (
+                <button
+                  type="button"
+                  disabled={loadingDebrief}
+                  onClick={() => void handleRunDebrief()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-bold text-amber-300"
+                >
+                  {loadingDebrief ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <ClipboardCheck className="h-3.5 w-3.5" />
+                  )}
+                  Подвести итог интервью
+                </button>
+              )}
+            </div>
+
+            {hints && (
+              <div className="rounded-2xl border border-amber-500/30 bg-amber-500/8 p-3">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                    Опоры для старта ответа (тап — озвучить)
+                  </span>
+                  <button type="button" onClick={() => setHints(null)} className="text-zinc-500">
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                <div className="space-y-1.5">
+                  {hints.map((h, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => {
+                        unlockAudioPlayback()
+                        void speakEnglish(h.en, settings)
+                      }}
+                      className="block w-full rounded-xl bg-zinc-950/80 px-3 py-2 text-left active:bg-zinc-900"
+                    >
+                      <div className="text-xs font-semibold text-amber-200">{h.en}</div>
+                      <div className="text-[11px] text-zinc-400">{h.ru}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {busyStage && (
+              <div className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2.5 text-xs text-zinc-300">
+                <Loader2 className="h-4 w-4 animate-spin text-amber-400" />
+                {busyStage}
+              </div>
+            )}
+
+            {error && (
+              <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2.5 text-xs text-rose-200">
+                {error}
+              </div>
+            )}
+
+            <div ref={endRef} />
+          </div>
+
+          {/* Bottom studio recorder bar */}
+          <div className="shrink-0 border-t border-zinc-800/80 bg-zinc-950 px-3 py-2.5">
+            {showKeyboard ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  if (!draftText.trim() || busyStage) return
+                  unlockAudioPlayback()
+                  const text = draftText
+                  setDraftText('')
+                  void processUserText(text)
+                }}
+                className="flex items-end gap-2"
+              >
+                <button
+                  type="button"
+                  onClick={() => setShowKeyboard(false)}
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-zinc-900 text-zinc-300 ring-1 ring-zinc-800"
+                >
+                  <Mic className="h-5 w-5" />
+                </button>
+                <textarea
+                  rows={2}
+                  value={draftText}
+                  onChange={(e) => setDraftText(e.target.value)}
+                  placeholder="Напиши ответ по-английски (режим для метро)..."
+                  className="flex-1 resize-none rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-zinc-100 placeholder:text-zinc-500 focus:border-amber-500 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={!draftText.trim() || !!busyStage}
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-zinc-950 disabled:opacity-40"
+                >
+                  <Send className="h-5 w-5" />
+                </button>
+              </form>
+            ) : recording ? (
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleCancelRec}
+                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-zinc-900 text-zinc-400 ring-1 ring-zinc-800"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+
+                <div className="flex flex-1 flex-col justify-center rounded-2xl border border-rose-500/40 bg-rose-500/10 px-3 py-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="flex items-center gap-1.5 font-bold text-rose-300">
+                      <span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" />
+                      REC
+                    </span>
+                    <span className="font-mono text-rose-200">{formatSec(elapsedSec)}</span>
+                  </div>
+                  <div className="mt-1.5 flex h-2 items-center gap-0.5 overflow-hidden rounded-full bg-zinc-950/80 p-0.5">
+                    {Array.from({ length: 16 }).map((_, i) => {
+                      const threshold = (i + 1) / 16
+                      const lit = vuLevel >= threshold * 0.85
+                      const color =
+                        i > 12 ? 'bg-rose-500' : i > 9 ? 'bg-amber-400' : 'bg-emerald-400'
+                      return (
+                        <div
+                          key={i}
+                          className={`h-full flex-1 rounded-sm transition-opacity duration-75 ${
+                            lit ? color : 'bg-zinc-800'
+                          }`}
+                        />
+                      )
+                    })}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void handleStopAndSend()}
+                  className="flex h-12 shrink-0 items-center gap-2 rounded-2xl bg-rose-500 px-4 text-sm font-bold text-white active:scale-[0.98]"
+                >
+                  <Square className="h-4 w-4 fill-current" />
+                  Стоп
                 </button>
               </div>
-              <div className="space-y-1.5">
-                {hints.map((h, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    onClick={() => {
-                      unlockAudioPlayback()
-                      void speakEnglish(h.en, settings)
-                    }}
-                    className="block w-full rounded-xl bg-zinc-950/80 px-3 py-2 text-left active:bg-zinc-900"
-                  >
-                    <div className="text-xs font-semibold text-amber-200">{h.en}</div>
-                    <div className="text-[11px] text-zinc-400">{h.ru}</div>
-                  </button>
-                ))}
+            ) : (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowKeyboard(true)}
+                  title="Режим текста"
+                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-zinc-900 text-zinc-400 ring-1 ring-zinc-800 active:bg-zinc-800"
+                >
+                  <Keyboard className="h-5 w-5" />
+                </button>
+                <button
+                  type="button"
+                  disabled={!!busyStage}
+                  onClick={() => void handleStartRec()}
+                  className="flex h-12 flex-1 items-center justify-center gap-2.5 rounded-2xl bg-amber-500 text-sm font-bold text-zinc-950 shadow-lg shadow-amber-500/15 active:scale-[0.99] active:bg-amber-400 disabled:opacity-40"
+                >
+                  <Mic className="h-5 w-5" />
+                  Нажать и ответить голосом
+                </button>
               </div>
-            </div>
-          )}
-        </div>
-
-        {busyStage && (
-          <div className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2.5 text-xs text-zinc-300">
-            <Loader2 className="h-4 w-4 animate-spin text-amber-400" />
-            {busyStage}
+            )}
           </div>
-        )}
-
-        {error && (
-          <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2.5 text-xs text-rose-200">
-            {error}
-          </div>
-        )}
-
-        <div ref={endRef} />
-      </div>
-
-      {/* Bottom studio recorder bar */}
-      <div className="shrink-0 border-t border-zinc-800/80 bg-zinc-950 px-3 py-2.5">
-        {showKeyboard ? (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (!draftText.trim() || busyStage) return
-              unlockAudioPlayback()
-              const text = draftText
-              setDraftText('')
-              void processUserText(text)
-            }}
-            className="flex items-end gap-2"
-          >
-            <button
-              type="button"
-              onClick={() => setShowKeyboard(false)}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-zinc-900 text-zinc-300 ring-1 ring-zinc-800"
-            >
-              <Mic className="h-5 w-5" />
-            </button>
-            <textarea
-              rows={2}
-              value={draftText}
-              onChange={(e) => setDraftText(e.target.value)}
-              placeholder="Напиши ответ по-английски (режим для метро)..."
-              className="flex-1 resize-none rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-zinc-100 placeholder:text-zinc-500 focus:border-amber-500 focus:outline-none"
-            />
-            <button
-              type="submit"
-              disabled={!draftText.trim() || !!busyStage}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-zinc-950 disabled:opacity-40"
-            >
-              <Send className="h-5 w-5" />
-            </button>
-          </form>
-        ) : recording ? (
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={handleCancelRec}
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-zinc-900 text-zinc-400 ring-1 ring-zinc-800"
-            >
-              <X className="h-5 w-5" />
-            </button>
-
-            <div className="flex flex-1 flex-col justify-center rounded-2xl border border-rose-500/40 bg-rose-500/10 px-3 py-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="flex items-center gap-1.5 font-bold text-rose-300">
-                  <span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" />
-                  REC
-                </span>
-                <span className="font-mono text-rose-200">{formatSec(elapsedSec)}</span>
-              </div>
-              <div className="mt-1.5 flex h-2 items-center gap-0.5 overflow-hidden rounded-full bg-zinc-950/80 p-0.5">
-                {Array.from({ length: 16 }).map((_, i) => {
-                  const threshold = (i + 1) / 16
-                  const lit = vuLevel >= threshold * 0.85
-                  const color =
-                    i > 12 ? 'bg-rose-500' : i > 9 ? 'bg-amber-400' : 'bg-emerald-400'
-                  return (
-                    <div
-                      key={i}
-                      className={`h-full flex-1 rounded-sm transition-opacity duration-75 ${
-                        lit ? color : 'bg-zinc-800'
-                      }`}
-                    />
-                  )
-                })}
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => void handleStopAndSend()}
-              className="flex h-12 shrink-0 items-center gap-2 rounded-2xl bg-rose-500 px-4 text-sm font-bold text-white active:scale-[0.98]"
-            >
-              <Square className="h-4 w-4 fill-current" />
-              Стоп
-            </button>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowKeyboard(true)}
-              title="Режим текста"
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-zinc-900 text-zinc-400 ring-1 ring-zinc-800 active:bg-zinc-800"
-            >
-              <Keyboard className="h-5 w-5" />
-            </button>
-            <button
-              type="button"
-              disabled={!!busyStage}
-              onClick={() => void handleStartRec()}
-              className="flex h-12 flex-1 items-center justify-center gap-2.5 rounded-2xl bg-amber-500 text-sm font-bold text-zinc-950 shadow-lg shadow-amber-500/15 active:scale-[0.99] active:bg-amber-400 disabled:opacity-40"
-            >
-              <Mic className="h-5 w-5" />
-              Нажать и ответить голосом
-            </button>
-          </div>
-        )}
-      </div>
+        </>
+      )}
     </div>
   )
 }

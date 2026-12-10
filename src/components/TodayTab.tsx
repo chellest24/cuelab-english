@@ -34,10 +34,11 @@ interface TodayTabProps {
 }
 
 const CAT_META: Array<{ id: VocabCategory; label: string; color: string }> = [
-  { id: 'sound', label: 'Звук / Рим', color: 'bg-amber-400' },
-  { id: 'ielts', label: 'IELTS', color: 'bg-sky-400' },
+  { id: 'sound', label: 'Звук / Saint Louis', color: 'bg-amber-400' },
+  { id: 'ielts', label: 'IELTS Band 7+', color: 'bg-sky-400' },
+  { id: 'general', label: 'Убийцы калек B1→B2', color: 'bg-rose-400' },
+  { id: 'mentalist', label: 'Сериалы / Тачки', color: 'bg-violet-400' },
   { id: 'teacher', label: 'От препода', color: 'bg-emerald-400' },
-  { id: 'mentalist', label: 'Сериалы / Сленг', color: 'bg-violet-400' },
 ]
 
 export function TodayTab({
@@ -240,32 +241,43 @@ export function TodayTab({
           <ArrowRight className="h-4 w-4 shrink-0 text-zinc-500" />
         </button>
 
-        {/* Step 2: Voice */}
-        <button
-          type="button"
-          onClick={() => onNavigate({ tab: 'voice', sub: voiceFocusMode })}
-          className="flex w-full items-center gap-3 rounded-2xl border border-zinc-800 bg-zinc-900 p-3.5 text-left transition active:scale-[0.99] active:bg-zinc-800/80"
-        >
-          <div
-            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-              voiceDone ? 'bg-emerald-500/15 text-emerald-400' : 'bg-rose-500/15 text-rose-400'
-            }`}
+        {/* Step 2: Voice + A/B Shadowing */}
+        <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-3.5">
+          <button
+            type="button"
+            onClick={() => onNavigate({ tab: 'voice', sub: voiceFocusMode })}
+            className="flex w-full items-center gap-3 text-left transition active:opacity-80"
           >
-            <Mic className="h-5 w-5" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-bold text-zinc-100">2. Голос вслух (10 мин)</span>
-              {voiceDone ? (
-                <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-              ) : (
-                <span className="font-mono text-[11px] text-zinc-400">{today.voiceTurns}/3</span>
-              )}
+            <div
+              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                voiceDone ? 'bg-emerald-500/15 text-emerald-400' : 'bg-rose-500/15 text-rose-400'
+              }`}
+            >
+              <Mic className="h-5 w-5" />
             </div>
-            <div className="mt-0.5 truncate text-xs text-zinc-400">{voiceFocusLabel}</div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-bold text-zinc-100">2. Голос вслух (10 мин)</span>
+                {voiceDone ? (
+                  <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                ) : (
+                  <span className="font-mono text-[11px] text-zinc-400">{today.voiceTurns}/3</span>
+                )}
+              </div>
+              <div className="mt-0.5 truncate text-xs text-zinc-400">{voiceFocusLabel}</div>
+            </div>
+            <ArrowRight className="h-4 w-4 shrink-0 text-zinc-500" />
+          </button>
+          <div className="mt-2.5 flex gap-1.5 border-t border-zinc-800/80 pt-2.5">
+            <button
+              type="button"
+              onClick={() => onNavigate({ tab: 'voice', sub: 'shadow' })}
+              className="flex-1 rounded-xl bg-zinc-950 px-2.5 py-1.5 text-[11px] font-semibold text-amber-300 ring-1 ring-zinc-800 active:bg-zinc-800"
+            >
+              A/B Эхо (сравнить свой голос · 0$)
+            </button>
           </div>
-          <ArrowRight className="h-4 w-4 shrink-0 text-zinc-500" />
-        </button>
+        </div>
 
         {/* Step 3: IELTS or Pre-Watch */}
         <div className="grid grid-cols-2 gap-2">

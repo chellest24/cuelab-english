@@ -1,4 +1,5 @@
 import { VOICE_STARTERS } from '../data/prompts'
+import { normalizePhraseKey } from './diagnostics'
 import type {
   AppSettings,
   ContentPack,
@@ -10,7 +11,7 @@ import type {
 } from '../types'
 
 const DB_NAME = 'cuelab_english_db'
-const DB_VERSION = 2
+const DB_VERSION = 3
 const STORE_KV = 'kv'
 
 const KEYS = {
@@ -21,9 +22,10 @@ const KEYS = {
   voiceSessions: 'voiceSessions',
   ieltsHistory: 'ieltsHistory',
   ieltsDraft: 'ieltsDraft',
-  initialized: 'initialized',
-  demoPackSeeded: 'demoPackSeeded',
+  starterSchemaVersion: 'starterSchemaVersion',
 } as const
+
+const CURRENT_STARTER_SCHEMA_VERSION = 2
 
 export const DEFAULT_SETTINGS: AppSettings = {
   apiKey: '',
@@ -104,7 +106,11 @@ async function idbSet<T>(key: string, value: T): Promise<void> {
       req.onerror = () => reject(req.error)
     })
   } catch {
-    localStorage.setItem(`cuelab_${key}`, JSON.stringify(value))
+    try {
+      localStorage.setItem(`cuelab_${key}`, JSON.stringify(value))
+    } catch {
+      // Private mode quota exceeded — keep running in memory
+    }
   }
 }
 
@@ -120,8 +126,7 @@ export async function loadAllData(
   ieltsHistory: IeltsHistoryEntry[]
   ieltsDraft: IeltsDraftState
 }> {
-  const initialized = await idbGet<boolean>(KEYS.initialized)
-  const demoPackSeeded = await idbGet<boolean>(KEYS.demoPackSeeded)
+  const schemaVersion = (await idbGet<number>(KEYS.starterSchemaVersion)) ?? 0
   const savedCards = await idbGet<VocabCard[]>(KEYS.cards)
   let contentPacks = (await idbGet<ContentPack[]>(KEYS.contentPacks)) ?? []
   const dailyStats = (await idbGet<DailyStats[]>(KEYS.dailyStats)) ?? []
@@ -131,6 +136,11 @@ export async function loadAllData(
   const savedDraft = await idbGet<Partial<IeltsDraftState>>(KEYS.ieltsDraft)
 
   const settings: AppSettings = { ...DEFAULT_SETTINGS, ...(savedSettings ?? {}) }
+  // Migrate legacy 'mixed' direction to 'cloze'
+  if ((settings.reviewDirection as string) === 'mixed') {
+    settings.reviewDirection = 'cloze'
+  }
+
   const defaultVoice = createDefaultVoiceSessions()
   const voiceSessions: VoiceSessionsMap = {
     'saint-louis': savedVoice?.['saint-louis']?.length
@@ -146,16 +156,48 @@ export async function loadAllData(
   const ieltsDraft: IeltsDraftState = { ...DEFAULT_IELTS_DRAFT, ...(savedDraft ?? {}) }
 
   let cards = savedCards ?? []
-  if (!initialized) {
+
+  if (cards.length === 0) {
     cards = starterCards
     await idbSet(KEYS.cards, cards)
-    await idbSet(KEYS.initialized, true)
+  } else if (schemaVersion < CURRENT_STARTER_SCHEMA_VERSION) {
+    // Non-destructive upgrade: enrich existing starter cards with phonetic/trap/collocations
+    // and add newly curated Acoustics + Calque Killer cards without touching user FSRS progress!
+    const starterById = new Map(starterCards.map((s) => [s.id, s]))
+    const existingIds = new Set(cards.map((c) => c.id))
+    const existingKeys = new Set(cards.map((c) => normalizePhraseKey(c.en)))
+
+    cards = cards.map((c) => {
+      const upgraded = starterById.get(c.id)
+      if (!upgraded) return c
+      return {
+        ...c,
+        en: upgraded.en,
+        phonetic: c.phonetic ?? upgraded.phonetic,
+        register: c.register ?? upgraded.register,
+        trap: c.trap ?? upgraded.trap,
+        collocations: c.collocations?.length ? c.collocations : upgraded.collocations,
+      }
+    })
+
+    const missingStarters = starterCards.filter(
+      (s) => !existingIds.has(s.id) && !existingKeys.has(normalizePhraseKey(s.en)),
+    )
+    if (missingStarters.length > 0) {
+      cards = [...cards, ...missingStarters]
+    }
+    await idbSet(KEYS.cards, cards)
   }
 
-  if (!demoPackSeeded && contentPacks.length === 0 && starterPacks.length > 0) {
-    contentPacks = starterPacks
-    await idbSet(KEYS.contentPacks, contentPacks)
-    await idbSet(KEYS.demoPackSeeded, true)
+  // Non-destructively ensure starter content packs are seeded on upgrade
+  if (schemaVersion < CURRENT_STARTER_SCHEMA_VERSION) {
+    const existingPackIds = new Set(contentPacks.map((p) => p.id))
+    const newPacks = starterPacks.filter((p) => !existingPackIds.has(p.id))
+    if (newPacks.length > 0) {
+      contentPacks = [...contentPacks, ...newPacks]
+      await idbSet(KEYS.contentPacks, contentPacks)
+    }
+    await idbSet(KEYS.starterSchemaVersion, CURRENT_STARTER_SCHEMA_VERSION)
   }
 
   return {

@@ -2,10 +2,12 @@ import type {
   ExtractedPhrase,
   IeltsSpeakingEvaluation,
   IeltsWritingEvaluation,
+  PhraseRegister,
   VocabCategory,
   VoiceFeedback,
   VoiceMessage,
   VoiceMode,
+  VoiceSessionDebrief,
 } from '../types'
 
 const API_BASE = 'https://api.openai.com/v1'
@@ -121,7 +123,11 @@ export async function transcribeAudio(apiKey: string, blob: Blob, ext: string): 
 export interface EnrichedCardResult {
   en: string
   ru: string
+  phonetic: string
+  register: PhraseRegister
   nuance: string
+  trap: string
+  collocations: string[]
   examples: string[]
   category: VocabCategory
 }
@@ -131,13 +137,17 @@ export async function enrichVocabWithAi(
   model: string,
   input: string,
 ): Promise<EnrichedCardResult> {
-  const system = `You are a blunt, high-signal English coach for a Russian-speaking sound engineer (currently B1, targeting B2+, IELTS, and admission to Saint Louis College of Music in Rome).
+  const system = `You are a blunt, world-class SLA English coach for a Russian-speaking sound engineer (currently B1 / DET 85, targeting B2+, IELTS 6.5+, and admission to Saint Louis College of Music in Rome).
 Given an English or Russian word/phrase, return STRICT JSON:
 {
   "en": "natural English phrase or idiom (fix typos if any)",
   "ru": "concise natural Russian translation (not robotic dictionary gloss)",
-  "nuance": "1-2 short sentences in Russian: when natives actually use it, register, or typical Russian speaker mistake",
-  "examples": ["natural sentence 1 (audio/life/IELTS context)", "natural sentence 2"],
+  "phonetic": "simple stress pronunciation guide in Latin caps for stressed syllable, e.g. 'prok-SIM-ih-tee ih-FEKT'",
+  "register": "studio" | "formal" | "casual" | "slang",
+  "nuance": "1-2 short sentences in Russian: when natives actually use it and exact shade of meaning",
+  "trap": "1 crisp Russian warning about the #1 mistake Russian speakers make with this word (wrong preposition, false friend, pronunciation trap, or register mismatch)",
+  "collocations": ["2-3 real natural collocations"],
+  "examples": ["natural sentence 1 containing the exact phrase", "natural sentence 2 containing the exact phrase"],
   "category": "sound" | "ielts" | "mentalist" | "general"
 }`
 
@@ -156,7 +166,6 @@ export async function getSpeakingHints(
   mode: VoiceMode,
 ): Promise<SpeakingHint[]> {
   if (!apiKey.trim()) {
-    // Helpful offline cues when API key isn't added yet
     if (mode === 'saint-louis') {
       return [
         { en: 'What originally drew me to sound engineering was...', ru: 'Что меня изначально зацепило в звукорежиссуре...' },
@@ -168,7 +177,7 @@ export async function getSpeakingHints(
       return [
         { en: 'First, I check my gain staging and signal flow...', ru: 'Сначала проверяю гейн-стейджинг и сигнал-флоу...' },
         { en: 'To carve out space in the low-mids, I usually...', ru: 'Чтобы расчистить нижнюю середину, обычно...' },
-        { en: 'Then I A/B against a reference track to make sure it translates...', ru: 'Потом сверяю A/B с референсом, чтобы хорошо переносилось...' },
+        { en: 'Then I A/B against a reference track so it translates well...', ru: 'Потом сверяю A/B с референсом, чтобы хорошо переносилось...' },
       ]
     }
     return [
@@ -215,7 +224,7 @@ export async function runVoiceSparringTurn(
 ): Promise<VoiceTurnResult> {
   const system = `${MODE_PERSONAS[mode]}
 
-Also act as a brutally honest, objective Russian-speaking English coach evaluating the user's latest utterance. Do NOT flatter them. If they used a Russian calque, broken grammar, or vague vocabulary instead of proper terminology, call it out directly.
+Also act as a brutally honest, objective Russian-speaking English coach evaluating the user's latest utterance. Do NOT flatter them. If they used a Russian calque ("explain me", "depend from"), broken grammar, or vague vocabulary instead of proper terminology, call it out directly.
 
 Return STRICT JSON:
 {
@@ -241,6 +250,44 @@ Return STRICT JSON:
 
   const prompt = `Conversation so far:\n${compactHistory}\n\nUser's latest spoken answer:\n${userUtterance}`
   return callJsonChat<VoiceTurnResult>(apiKey, model, system, prompt, 0.55)
+}
+
+export async function debriefVoiceSession(
+  apiKey: string,
+  model: string,
+  mode: VoiceMode,
+  history: VoiceMessage[],
+): Promise<VoiceSessionDebrief> {
+  const system = `You just finished a spoken practice session with a Russian sound engineer preparing for Saint Louis College of Music (Rome) & IELTS before February.
+Give a brutally honest, objective post-session debrief in Russian. No sugarcoating.
+Return STRICT JSON:
+{
+  "verdict": "2 blunt sentences in Russian: would they pass a real ${mode} conversation/interview today? Why or why not?",
+  "readinessScore": 62,
+  "strengths": ["1-2 real concrete strengths observed in their transcripts"],
+  "blockers": ["top 2-3 recurring weaknesses holding them back right now"],
+  "topPhrases": [
+    {
+      "original": "what they struggled to express",
+      "native": "exact natural phrase to memorize",
+      "ru": "Russian translation",
+      "why": "why this phrase pays off immediately"
+    }
+  ]
+}`
+
+  const transcript = history
+    .map((m) => `${m.role === 'interviewer' ? 'Q' : 'User'}: ${m.text}`)
+    .join('\n')
+
+  const res = await callJsonChat<Omit<VoiceSessionDebrief, 'timestamp'>>(
+    apiKey,
+    model,
+    system,
+    `Session mode: ${mode}\n\nFull transcript:\n${transcript}`,
+    0.35,
+  )
+  return { ...res, timestamp: Date.now() }
 }
 
 export async function evaluateIeltsSpeakingTurn(

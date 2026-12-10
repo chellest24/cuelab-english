@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   ArrowLeft,
   Check,
@@ -82,6 +82,13 @@ export function ContentTab({
     if (routeSub !== 'pack' || !routeParam) return null
     return packs.find((p) => p.id === routeParam) ?? null
   }, [routeSub, routeParam, packs])
+
+  useEffect(() => {
+    if (routeSub === 'pack' && routeParam && !activePack && packs.length > 0) {
+      onNotify('info', 'Разбор не найден — возвращаю к списку')
+      onNavigate({ tab: 'content' })
+    }
+  }, [routeSub, routeParam, activePack, packs.length, onNavigate, onNotify])
 
   const openPack = (pack: ContentPack, mode: 'drill' | 'list' = 'drill') => {
     setPackViewMode(mode)
@@ -228,8 +235,11 @@ export function ContentTab({
             </div>
 
             {phrase && (
-              <div className="mt-3 flex flex-1 flex-col justify-between gap-3">
-                <div className="flex-1 rounded-3xl border border-zinc-800 bg-gradient-to-b from-zinc-900 to-zinc-950 p-5">
+              <div className="mt-3 flex min-h-0 flex-1 flex-col gap-3">
+                <div
+                  key={`${activePack.id}-${safeIdx}`}
+                  className="animate-card-in flex min-h-0 flex-1 flex-col justify-between overflow-y-auto rounded-3xl border border-zinc-800 border-t-zinc-700/60 bg-gradient-to-b from-zinc-900 to-zinc-950 p-5 shadow-xl"
+                >
                   <div className="flex items-center justify-between">
                     <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 font-mono text-[11px] font-bold text-amber-300">
                       {phrase.level}
@@ -247,41 +257,45 @@ export function ContentTab({
                     </button>
                   </div>
 
-                  <div className="mt-5 text-2xl font-extrabold text-zinc-50">{phrase.en}</div>
-
-                  {phrase.quote && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        unlockAudioPlayback()
-                        void speakEnglish(phrase.quote, settings)
-                      }}
-                      className="mt-4 block w-full rounded-2xl border border-zinc-800 bg-zinc-950/80 p-3.5 text-left text-xs leading-relaxed text-zinc-300 active:bg-zinc-900"
-                    >
-                      <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-                        Контекст из серии / поста (тап — озвучить)
-                      </div>
-                      «{phrase.quote}»
-                    </button>
-                  )}
-
-                  {showAnswer ? (
-                    <div className="mt-4 space-y-2 border-t border-zinc-800 pt-4">
-                      <div className="text-lg font-extrabold text-emerald-300">{phrase.ru}</div>
-                      <p className="text-xs leading-relaxed text-zinc-400">{phrase.nuance}</p>
+                  <div className="my-auto py-4">
+                    <div className="select-text text-2xl font-extrabold text-zinc-50">
+                      {phrase.en}
                     </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setShowAnswer(true)}
-                      className="mt-5 w-full rounded-2xl border border-dashed border-zinc-700 py-3.5 text-xs font-bold text-zinc-300 active:bg-zinc-800"
-                    >
-                      Показать перевод и нюанс
-                    </button>
-                  )}
+
+                    {phrase.quote && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          unlockAudioPlayback()
+                          void speakEnglish(phrase.quote, settings)
+                        }}
+                        className="mt-4 block w-full rounded-2xl border border-zinc-800 bg-zinc-950/80 p-3.5 text-left text-xs leading-relaxed text-zinc-300 active:bg-zinc-900"
+                      >
+                        <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                          Контекст из серии / поста (тап — озвучить)
+                        </div>
+                        «{phrase.quote}»
+                      </button>
+                    )}
+
+                    {showAnswer ? (
+                      <div className="mt-4 space-y-2 border-t border-zinc-800 pt-4">
+                        <div className="text-lg font-extrabold text-emerald-300">{phrase.ru}</div>
+                        <p className="text-xs leading-relaxed text-zinc-400">{phrase.nuance}</p>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setShowAnswer(true)}
+                        className="mt-5 w-full rounded-2xl border border-dashed border-zinc-700 py-3.5 text-xs font-bold text-zinc-300 active:bg-zinc-800"
+                      >
+                        Показать перевод и нюанс
+                      </button>
+                    )}
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex shrink-0 items-center gap-2">
                   <button
                     type="button"
                     disabled={safeIdx === 0}

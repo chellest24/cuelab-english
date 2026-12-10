@@ -9,6 +9,7 @@ import { VocabTab } from './components/VocabTab'
 import { VoiceTab } from './components/VoiceTab'
 import { buildStarterDeck } from './data/starterDeck'
 import { buildStarterContentPacks } from './data/starterPacks'
+import { normalizePhraseKey } from './lib/diagnostics'
 import { buildDailyReviewQueue, createInitialFsrsState } from './lib/fsrs'
 import { useHashRoute } from './lib/router'
 import {
@@ -139,8 +140,9 @@ export default function App() {
     category: VocabCategory
     source: string
   }): boolean => {
+    const targetKey = normalizePhraseKey(phrase.en)
     const exists = cards.some(
-      (c) => !c.deletedAt && c.en.trim().toLowerCase() === phrase.en.trim().toLowerCase(),
+      (c) => !c.deletedAt && normalizePhraseKey(c.en) === targetKey,
     )
     if (exists) return false
     const newCard: VocabCard = {
@@ -248,17 +250,22 @@ export default function App() {
         <button
           type="button"
           onClick={() => setShowSettings(true)}
-          className={`relative flex h-9 w-9 items-center justify-center rounded-xl bg-zinc-900 ring-1 active:scale-95 ${
+          className={`flex h-9 items-center gap-1.5 rounded-xl bg-zinc-900 px-2.5 text-[11px] font-bold ring-1 active:scale-95 ${
             settings.apiKey.trim()
               ? 'text-zinc-300 ring-zinc-800'
-              : 'text-amber-400 ring-amber-500/50'
+              : 'text-amber-300 ring-amber-500/50'
           }`}
           title="Настройки"
         >
-          <Settings className="h-4 w-4" />
-          {!settings.apiKey.trim() && (
-            <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-amber-500" />
-          )}
+          <span
+            className={`h-2 w-2 rounded-full ${
+              settings.apiKey.trim() ? 'bg-emerald-400' : 'animate-pulse bg-amber-400'
+            }`}
+          />
+          <span className="font-mono text-[10px]">
+            {settings.apiKey.trim() ? 'API' : 'Ключ'}
+          </span>
+          <Settings className="h-3.5 w-3.5" />
         </button>
       </header>
 
@@ -279,6 +286,7 @@ export default function App() {
           <VoiceTab
             routeSub={route.sub}
             sessions={voiceSessions}
+            cards={cards}
             settings={settings}
             onUpdateSessions={updateVoiceSessions}
             onUpdateSettings={updateSettings}

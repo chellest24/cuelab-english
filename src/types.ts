@@ -1,5 +1,7 @@
 export type VocabCategory = 'sound' | 'ielts' | 'mentalist' | 'teacher' | 'general'
 
+export type PhraseRegister = 'studio' | 'formal' | 'casual' | 'slang'
+
 export interface SerializedFsrsCard {
   due: string
   stability: number
@@ -17,7 +19,11 @@ export interface VocabCard {
   id: string
   en: string
   ru: string
+  phonetic?: string
+  register?: PhraseRegister
   nuance: string
+  trap?: string
+  collocations?: string[]
   examples: string[]
   category: VocabCategory
   source?: string
@@ -49,6 +55,15 @@ export interface VoiceMessage {
   feedback?: VoiceFeedback
 }
 
+export interface VoiceSessionDebrief {
+  verdict: string
+  readinessScore: number // 0-100
+  strengths: string[]
+  blockers: string[]
+  topPhrases: PhraseUpgrade[]
+  timestamp: number
+}
+
 export type VoiceSessionsMap = Record<VoiceMode, VoiceMessage[]>
 
 export interface IeltsSpeakingEvaluation {
@@ -78,7 +93,7 @@ export interface IeltsWritingEvaluation {
 export interface IeltsHistoryEntry {
   id: string
   kind: 'speaking' | 'writing'
-  subLabel: string // e.g. 'Part 2' or 'Task 2'
+  subLabel: string
   topicTitle: string
   overallBand: number
   subScores: Record<string, number>
@@ -130,7 +145,7 @@ export interface AppSettings {
   ttsVoice: 'onyx' | 'alloy' | 'nova' | 'echo'
   ttsSpeed: 0.85 | 1 | 1.15
   autoSpeak: boolean
-  reviewDirection: 'ru-en' | 'en-ru' | 'mixed'
+  reviewDirection: 'ru-en' | 'cloze' | 'en-ru'
   dailyNewLimit: number
   deadlineDate: string
 }

@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  AlertTriangle,
+  BookOpenCheck,
   Check,
   Clock,
   Edit3,
@@ -24,6 +26,7 @@ import {
   unlockAudioPlayback,
   type ActiveRecorder,
 } from '../lib/audio'
+import { analyzeIeltsEssayOffline } from '../lib/diagnostics'
 import { evaluateIeltsSpeakingTurn, evaluateIeltsWriting, transcribeAudio } from '../lib/openai'
 import type {
   AppRoute,
@@ -65,10 +68,103 @@ function BandBadge({ label, score }: { label: string; score: number }) {
   return (
     <div className={`rounded-xl border px-2 py-2 text-center ${color}`}>
       <div className="text-[10px] font-semibold uppercase opacity-80">{label}</div>
-      <div className="mt-0.5 font-mono text-lg font-black">{score.toFixed(1)}</div>
+      <div className="mt-0.5 font-mono text-lg font-black tabular-nums">{score.toFixed(1)}</div>
     </div>
   )
 }
+
+function BandTrendChart({ history }: { history: IeltsHistoryEntry[] }) {
+  const points = useMemo(() => {
+    const chrono = [...history].reverse().slice(-12)
+    return [5.0, ...chrono.map((h) => h.overallBand)]
+  }, [history])
+
+  const w = 320
+  const h = 104
+  const padX = 24
+  const padY = 14
+  const minBand = 4.0
+  const maxBand = 8.0
+
+  const toY = (b: number) =>
+    padY + ((maxBand - Math.min(maxBand, Math.max(minBand, b))) / (maxBand - minBand)) * (h - padY * 2)
+  const toX = (i: number) =>
+    points.length <= 1 ? padX : padX + (i / (points.length - 1)) * (w - padX * 2)
+
+  const pathD = points.map((b, i) => `${i === 0 ? 'M' : 'L'} ${toX(i)} ${toY(b)}`).join(' ')
+  const targetY = toY(6.5)
+
+  return (
+    <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-4">
+      <div className="flex items-center justify-between text-xs">
+        <span className="font-bold text-zinc-200">Динамика IELTS Band</span>
+        <span className="font-mono text-[11px] text-emerald-400">Цель: 6.5+</span>
+      </div>
+      <svg viewBox={`0 0 ${w} ${h}`} className="mt-2 h-28 w-full overflow-visible">
+        {/* Target 6.5 dashed line */}
+        <line
+          x1={padX}
+          y1={targetY}
+          x2={w - padX}
+          y2={targetY}
+          stroke="#10b981"
+          strokeWidth="1"
+          strokeDasharray="4 4"
+          opacity="0.55"
+        />
+        <text x={w - padX + 4} y={targetY + 3} fill="#34d399" fontSize="9" fontFamily="monospace">
+          6.5
+        </text>
+        {/* Baseline 5.0 */}
+        <line
+          x1={padX}
+          y1={toY(5.0)}
+          x2={w - padX}
+          y2={toY(5.0)}
+          stroke="#3f3f46"
+          strokeWidth="1"
+        />
+        <text x={4} y={toY(5.0) + 3} fill="#71717a" fontSize="9" fontFamily="monospace">
+          5.0
+        </text>
+        {/* Trend line */}
+        {points.length > 1 && (
+          <path d={pathD} fill="none" stroke="#f59e0b" strokeWidth="2.5" strokeLinecap="round" />
+        )}
+        {points.map((b, i) => (
+          <g key={i}>
+            <circle
+              cx={toX(i)}
+              cy={toY(b)}
+              r={i === points.length - 1 ? 4.5 : 3}
+              fill={i === 0 ? '#71717a' : '#f59e0b'}
+            />
+            {i === points.length - 1 && (
+              <text
+                x={toX(i)}
+                y={toY(b) - 8}
+                textAnchor="middle"
+                fill="#fcd34d"
+                fontSize="10"
+                fontWeight="bold"
+                fontFamily="monospace"
+              >
+                {b.toFixed(1)}
+              </text>
+            )}
+          </g>
+        ))}
+      </svg>
+    </div>
+  )
+}
+
+const PART2_BEATS = [
+  { maxSec: 30, label: '0:00–0:30 · Вступление и контекст' },
+  { maxSec: 75, label: '0:30–1:15 · Детали / история (Past)' },
+  { maxSec: 105, label: '1:15–1:45 · Почему важно сейчас (Present)' },
+  { maxSec: 999, label: '1:45–2:00 · Итог и будущее (Future)' },
+]
 
 export function IeltsTab({
   routeSub,
@@ -88,7 +184,8 @@ export function IeltsTab({
 
   const part = draft.speakingPart
   const partPrompts = IELTS_SPEAKING_PROMPTS.filter((p) => p.part === part)
-  const activeSpeakingPrompt = partPrompts[draft.speakingPromptIdx % partPrompts.length] ?? partPrompts[0]
+  const activeSpeakingPrompt =
+    partPrompts[draft.speakingPromptIdx % partPrompts.length] ?? partPrompts[0]
 
   const [countdown, setCountdown] = useState<number | null>(null)
   const [countdownLabel, setCountdownLabel] = useState('')
@@ -101,10 +198,10 @@ export function IeltsTab({
   const [speakingBusy, setSpeakingBusy] = useState<string | null>(null)
   const [speakingErr, setSpeakingErr] = useState<string | null>(null)
 
-  // Writing state + official 40-min Task 2 timer
   const activeWritingPrompt =
     IELTS_WRITING_PROMPTS[draft.writingPromptIdx % IELTS_WRITING_PROMPTS.length]
   const [showCustomWriting, setShowCustomWriting] = useState(false)
+  const [showBlueprint, setShowBlueprint] = useState(false)
   const [writingSecLeft, setWritingSecLeft] = useState(40 * 60)
   const [writingTimerRunning, setWritingTimerRunning] = useState(false)
   const [writingBusy, setWritingBusy] = useState(false)
@@ -112,6 +209,8 @@ export function IeltsTab({
 
   const [savedKeys, setSavedKeys] = useState<Record<string, boolean>>({})
   const recorderRef = useRef<ActiveRecorder | null>(null)
+
+  const offlineDiag = useMemo(() => analyzeIeltsEssayOffline(draft.essayText), [draft.essayText])
 
   useEffect(() => {
     if (countdown === null) return
@@ -251,7 +350,7 @@ export function IeltsTab({
       onOpenSettings()
       return
     }
-    if (wordCount < 40) {
+    if (offlineDiag.wordCount < 40) {
       setWritingErr('Напиши хотя бы 40 слов (на реальном IELTS Task 2 минимум 250 слов).')
       return
     }
@@ -291,13 +390,15 @@ export function IeltsTab({
     }
   }
 
-  const wordCount = draft.essayText.trim().split(/\s+/).filter(Boolean).length
+  const activePart2Beat =
+    PART2_BEATS.find((b) => recSec <= b.maxSec) ?? PART2_BEATS[PART2_BEATS.length - 1]
+
   const formatClock = (sec: number) =>
     `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`
 
   return (
     <div className="flex h-full flex-col">
-      {/* Top 3-way switch: Speaking | Writing | History */}
+      {/* Top 3-way switch */}
       <div className="shrink-0 border-b border-zinc-800/80 bg-zinc-950/90 px-3 py-2.5">
         <div className="grid grid-cols-3 gap-1 rounded-xl bg-zinc-900 p-1">
           <button
@@ -420,7 +521,7 @@ export function IeltsTab({
                   Слушать
                 </button>
               </div>
-              <p className="mt-2 text-[15px] font-medium leading-relaxed text-zinc-100">
+              <p className="mt-2 select-text text-[15px] font-medium leading-relaxed text-zinc-100">
                 {draft.customSpeakingPrompt.trim() || activeSpeakingPrompt.prompt}
               </p>
 
@@ -436,34 +537,45 @@ export function IeltsTab({
               )}
 
               {part === 'part2' && (
-                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-zinc-800 pt-3">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCountdownLabel('Подготовка')
-                      setCountdown(60)
-                    }}
-                    className="flex items-center gap-1 rounded-xl bg-zinc-800 px-3 py-1.5 text-[11px] font-semibold text-zinc-200"
-                  >
-                    <Clock className="h-3.5 w-3.5 text-amber-400" />
-                    1 мин подготовка
-                  </button>
-                  {!recording && (
+                <div className="mt-3 space-y-2 border-t border-zinc-800 pt-3">
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      disabled={!!speakingBusy}
-                      onClick={() => void startSpeakingRec(true)}
-                      className="flex items-center gap-1 rounded-xl bg-emerald-500/15 px-3 py-1.5 text-[11px] font-bold text-emerald-300 ring-1 ring-emerald-500/30"
+                      onClick={() => {
+                        setCountdownLabel('Подготовка')
+                        setCountdown(60)
+                      }}
+                      className="flex items-center gap-1 rounded-xl bg-zinc-800 px-3 py-1.5 text-[11px] font-semibold text-zinc-200"
                     >
-                      <Mic className="h-3.5 w-3.5" />
-                      Старт 2 мин + Запись
+                      <Clock className="h-3.5 w-3.5 text-amber-400" />
+                      1 мин подготовка
                     </button>
-                  )}
-                  {countdown !== null && (
-                    <span className="ml-auto font-mono text-sm font-black text-amber-300">
-                      {countdownLabel}: {formatClock(countdown)}
-                    </span>
-                  )}
+                    {!recording && (
+                      <button
+                        type="button"
+                        disabled={!!speakingBusy}
+                        onClick={() => void startSpeakingRec(true)}
+                        className="flex items-center gap-1 rounded-xl bg-emerald-500/15 px-3 py-1.5 text-[11px] font-bold text-emerald-300 ring-1 ring-emerald-500/30"
+                      >
+                        <Mic className="h-3.5 w-3.5" />
+                        Старт 2 мин + Запись
+                      </button>
+                    )}
+                    {countdown !== null && (
+                      <span className="ml-auto font-mono text-sm font-black tabular-nums text-amber-300">
+                        {countdownLabel}: {formatClock(countdown)}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Live PPF Structure Pacer while speaking */}
+                  <div className="rounded-xl bg-zinc-950/80 px-3 py-2 text-[11px]">
+                    <div className="font-bold text-zinc-400">
+                      {recording
+                        ? `Сейчас держи ритм → ${activePart2Beat.label}`
+                        : 'Схема PPF на 2 минуты (чтобы не замолчать на 45-й секунде): Вступление → Прошлое → Сейчас → Будущее'}
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
@@ -514,7 +626,7 @@ export function IeltsTab({
                     <span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" />
                     REC Speaking
                   </span>
-                  <span className="font-mono text-sm font-bold text-rose-200">
+                  <span className="font-mono text-sm font-bold tabular-nums text-rose-200">
                     {formatClock(recSec)}
                   </span>
                 </div>
@@ -571,7 +683,7 @@ export function IeltsTab({
                 </div>
 
                 {draft.lastSpeakingTranscript && (
-                  <div className="rounded-2xl bg-zinc-950 p-3 text-xs text-zinc-300">
+                  <div className="select-text rounded-2xl bg-zinc-950 p-3 text-xs text-zinc-300">
                     <div className="mb-1 text-[10px] font-bold uppercase text-zinc-500">
                       Что ты сказал
                     </div>
@@ -665,10 +777,18 @@ export function IeltsTab({
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
+                    onClick={() => setShowBlueprint((v) => !v)}
+                    className="flex items-center gap-1 rounded-lg bg-zinc-800 px-2 py-1 text-[11px] text-amber-300"
+                  >
+                    <BookOpenCheck className="h-3.5 w-3.5" />
+                    Структура
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setShowCustomWriting((v) => !v)}
                     className="rounded-lg bg-zinc-800 px-2 py-1 text-[11px] text-zinc-200"
                   >
-                    Своя тема
+                    Своя
                   </button>
                   <button
                     type="button"
@@ -680,10 +800,9 @@ export function IeltsTab({
                         lastWritingEval: null,
                       })
                     }
-                    className="flex items-center gap-1 rounded-lg bg-zinc-800 px-2.5 py-1 text-[11px] text-zinc-200"
+                    className="rounded-lg bg-zinc-800 p-1.5 text-zinc-200"
                   >
                     <RefreshCw className="h-3.5 w-3.5" />
-                    Другая
                   </button>
                 </div>
               </div>
@@ -697,14 +816,32 @@ export function IeltsTab({
                   className="mt-2 w-full rounded-xl border border-amber-500/40 bg-zinc-950 p-2.5 text-zinc-100 focus:outline-none"
                 />
               ) : (
-                <p className="mt-2 text-sm leading-relaxed text-zinc-100">
+                <p className="mt-2 select-text text-sm leading-relaxed text-zinc-100">
                   {effectiveWritingPrompt}
                 </p>
               )}
 
+              {showBlueprint && (
+                <div className="mt-3 space-y-1.5 rounded-2xl border border-zinc-800 bg-zinc-950 p-3 text-[11px] text-zinc-300">
+                  <div className="font-bold text-amber-300">Каркас IELTS Task 2 на Band 7.0 (4 абзаца)</div>
+                  <div>
+                    <b className="text-zinc-100">1. Intro (40–50 сл.):</b> перефразируй тему + чёткий тезис (твоя позиция).
+                  </div>
+                  <div>
+                    <b className="text-zinc-100">2. Body 1 (90 сл.):</b> PEEL — Point (главная мысль) → Explain → Example → Link.
+                  </div>
+                  <div>
+                    <b className="text-zinc-100">3. Body 2 (90 сл.):</b> второй аргумент или контраргумент (On the other hand / While...).
+                  </div>
+                  <div>
+                    <b className="text-zinc-100">4. Conclusion (35 сл.):</b> итог другими словами, БЕЗ новых идей.
+                  </div>
+                </div>
+              )}
+
               {/* Official 40-min timer */}
               <div className="mt-3 flex items-center justify-between border-t border-zinc-800 pt-2.5 text-xs">
-                <div className="flex items-center gap-1.5 font-mono font-bold text-zinc-300">
+                <div className="flex items-center gap-1.5 font-mono font-bold tabular-nums text-zinc-300">
                   <Clock className="h-3.5 w-3.5 text-amber-400" />
                   {formatClock(writingSecLeft)}
                 </div>
@@ -741,26 +878,36 @@ export function IeltsTab({
             </div>
 
             <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-zinc-400">Черновик автосохраняется</span>
-                <span
-                  className={`font-mono font-bold ${
-                    wordCount >= 250
-                      ? 'text-emerald-400'
-                      : wordCount >= 120
-                        ? 'text-amber-400'
-                        : 'text-zinc-500'
-                  }`}
-                >
-                  {wordCount} / 250 слов
-                </span>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div className="flex items-center gap-2 font-mono tabular-nums text-zinc-400">
+                  <span
+                    className={`font-bold ${
+                      offlineDiag.wordCount >= 250
+                        ? 'text-emerald-400'
+                        : offlineDiag.wordCount >= 120
+                          ? 'text-amber-400'
+                          : 'text-zinc-500'
+                    }`}
+                  >
+                    {offlineDiag.wordCount}/250 сл.
+                  </span>
+                  <span>·</span>
+                  <span>{offlineDiag.paragraphCount} абз.</span>
+                  {offlineDiag.wordCount > 15 && (
+                    <>
+                      <span>·</span>
+                      <span>~{offlineDiag.avgWordsPerSentence} сл/фразу</span>
+                    </>
+                  )}
+                </div>
+                <span className="text-[10px] text-zinc-500">автосохранение</span>
               </div>
               <div className="h-1 w-full overflow-hidden rounded-full bg-zinc-900">
                 <div
                   className={`h-full transition-all ${
-                    wordCount >= 250 ? 'bg-emerald-400' : 'bg-amber-400'
+                    offlineDiag.wordCount >= 250 ? 'bg-emerald-400' : 'bg-amber-400'
                   }`}
-                  style={{ width: `${Math.min(100, Math.round((wordCount / 250) * 100))}%` }}
+                  style={{ width: `${Math.min(100, Math.round((offlineDiag.wordCount / 250) * 100))}%` }}
                 />
               </div>
 
@@ -771,6 +918,35 @@ export function IeltsTab({
                 placeholder="Пиши эссе здесь — можешь переключиться на «Слова», текст не пропадёт..."
                 className="w-full rounded-2xl border border-zinc-800 bg-zinc-900 p-3.5 text-zinc-100 placeholder:text-zinc-600 focus:border-amber-500 focus:outline-none"
               />
+
+              {/* Instant $0 Offline Diagnostics */}
+              {(offlineDiag.warnings.length > 0 || offlineDiag.weakHits.length > 0) && (
+                <div className="space-y-1.5 rounded-2xl border border-zinc-800 bg-zinc-900/70 p-3 text-[11px]">
+                  <div className="flex items-center gap-1.5 font-bold text-amber-300">
+                    <AlertTriangle className="h-3.5 w-3.5" />
+                    Моментальная проверка до отправки ($0)
+                  </div>
+                  {offlineDiag.warnings.map((w, i) => (
+                    <div key={i} className="text-rose-300">
+                      • {w}
+                    </div>
+                  ))}
+                  {offlineDiag.weakHits.length > 0 && (
+                    <div className="space-y-1 pt-1">
+                      <div className="text-zinc-400">Слабые B1-слова (замени ради Lexical Band 7):</div>
+                      {offlineDiag.weakHits.slice(0, 4).map((hit, i) => (
+                        <div key={i} className="rounded-lg bg-zinc-950 px-2.5 py-1.5 text-zinc-300">
+                          <span className="font-mono font-bold text-rose-300">
+                            {hit.word} (×{hit.count})
+                          </span>{' '}
+                          → <span className="text-emerald-300">{hit.better}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {writingErr && (
                 <div className="rounded-xl bg-rose-500/10 p-3 text-xs text-rose-200">
                   {writingErr}
@@ -885,12 +1061,13 @@ export function IeltsTab({
 
         {section === 'history' && (
           <div className="space-y-3">
+            <BandTrendChart history={history} />
+
             {history.length === 0 ? (
-              <div className="rounded-3xl border border-zinc-800 bg-zinc-900/60 p-6 text-center">
-                <div className="font-mono text-2xl font-black text-amber-400">5.0 → 6.5+</div>
-                <p className="mt-2 text-xs leading-relaxed text-zinc-400">
-                  Твоя стартовая точка — DET 85 (~IELTS 5.0). Здесь будет копиться реальная история
-                  твоих оценок Speaking и Writing, чтобы видеть объективный рост.
+              <div className="rounded-3xl border border-zinc-800 bg-zinc-900/60 p-5 text-center">
+                <p className="text-xs leading-relaxed text-zinc-400">
+                  Стартовая точка — DET 85 (~IELTS 5.0). Сделай первый Speaking или Writing — здесь
+                  появится реальный график твоего прогресса к 6.5+.
                 </p>
               </div>
             ) : (
@@ -906,7 +1083,7 @@ export function IeltsTab({
                       </span>
                       <div className="mt-1 text-sm font-bold text-zinc-100">{item.topicTitle}</div>
                     </div>
-                    <div className="rounded-xl bg-amber-500/15 px-3 py-1.5 font-mono text-lg font-black text-amber-300">
+                    <div className="rounded-xl bg-amber-500/15 px-3 py-1.5 font-mono text-lg font-black tabular-nums text-amber-300">
                       {item.overallBand.toFixed(1)}
                     </div>
                   </div>
