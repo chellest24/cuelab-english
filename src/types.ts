@@ -32,7 +32,15 @@ export interface VocabCard {
   fsrs: SerializedFsrsCard
 }
 
-export type VoiceMode = 'saint-louis' | 'sound-eng' | 'free-talk'
+export type VoiceMode = 'saint-louis' | 'sound-eng' | 'debate' | 'free-talk'
+
+export interface VoiceCapsuleEntry {
+  id: string
+  label: string
+  createdAt: number
+  durationSec: number
+  audioBlob: Blob
+}
 
 export interface PhraseUpgrade {
   original: string

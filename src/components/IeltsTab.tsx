@@ -14,6 +14,7 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  Sparkles,
   Square,
   Volume2,
   X,
@@ -27,7 +28,12 @@ import {
   type ActiveRecorder,
 } from '../lib/audio'
 import { analyzeIeltsEssayOffline } from '../lib/diagnostics'
-import { evaluateIeltsSpeakingTurn, evaluateIeltsWriting, transcribeAudio } from '../lib/openai'
+import {
+  evaluateIeltsSpeakingTurn,
+  evaluateIeltsWriting,
+  generateFreshScenario,
+  transcribeAudio,
+} from '../lib/openai'
 import type {
   AppRoute,
   AppSettings,
@@ -206,6 +212,41 @@ export function IeltsTab({
   const [writingTimerRunning, setWritingTimerRunning] = useState(false)
   const [writingBusy, setWritingBusy] = useState(false)
   const [writingErr, setWritingErr] = useState<string | null>(null)
+  const [genTopicBusy, setGenTopicBusy] = useState(false)
+
+  const handleGenerateFreshIelts = async (kind: 'ielts-part2' | 'ielts-writing') => {
+    if (!settings.apiKey.trim()) {
+      onOpenSettings()
+      return
+    }
+    setGenTopicBusy(true)
+    try {
+      const fresh = await generateFreshScenario(settings.apiKey, settings.model, kind)
+      if (kind === 'ielts-part2') {
+        const formatted = fresh.bullets?.length
+          ? `${fresh.prompt}\n• ${fresh.bullets.join('\n• ')}`
+          : fresh.prompt
+        onUpdateDraft({
+          ...draft,
+          speakingPart: 'part2',
+          customSpeakingPrompt: formatted,
+          lastSpeakingEval: null,
+          lastSpeakingTranscript: '',
+        })
+      } else {
+        onUpdateDraft({
+          ...draft,
+          customWritingPrompt: fresh.prompt,
+          lastWritingEval: null,
+        })
+      }
+      onNotify('success', `Новая тема IELTS: ${fresh.title}`)
+    } catch (err) {
+      onNotify('error', err instanceof Error ? err.message : 'Ошибка генерации темы')
+    } finally {
+      setGenTopicBusy(false)
+    }
+  }
 
   const [savedKeys, setSavedKeys] = useState<Record<string, boolean>>({})
   const recorderRef = useRef<ActiveRecorder | null>(null)
@@ -460,6 +501,19 @@ export function IeltsTab({
                   </button>
                 ))}
               </div>
+              <button
+                type="button"
+                disabled={genTopicBusy}
+                onClick={() => void handleGenerateFreshIelts('ielts-part2')}
+                title="Свежая карточка IELTS от ИИ"
+                className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/30"
+              >
+                {genTopicBusy ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Sparkles className="h-4 w-4" />
+                )}
+              </button>
               <button
                 type="button"
                 onClick={() => setShowCustomSpeaking((v) => !v)}
@@ -782,6 +836,19 @@ export function IeltsTab({
                   >
                     <BookOpenCheck className="h-3.5 w-3.5" />
                     Структура
+                  </button>
+                  <button
+                    type="button"
+                    disabled={genTopicBusy}
+                    onClick={() => void handleGenerateFreshIelts('ielts-writing')}
+                    title="Свежая тема эссе от ИИ"
+                    className="rounded-lg bg-amber-500/15 p-1.5 text-amber-300"
+                  >
+                    {genTopicBusy ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-3.5 w-3.5" />
+                    )}
                   </button>
                   <button
                     type="button"

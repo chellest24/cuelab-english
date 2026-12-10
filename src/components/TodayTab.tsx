@@ -1,16 +1,21 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowRight,
   Award,
   BookOpen,
   CheckCircle2,
   Circle,
-  Film,
+  Compass,
+  Ear,
   Flame,
   KeyRound,
   Mic,
+  Play,
+  Square,
+  Trash2,
   TrendingUp,
 } from 'lucide-react'
+import { startAudioRecording, stopSpeaking, type ActiveRecorder } from '../lib/audio'
 import { buildDailyReviewQueue, isCardMastered, isCardNew } from '../lib/fsrs'
 import { dateKey } from '../lib/storage'
 import type {
@@ -21,6 +26,7 @@ import type {
   IeltsHistoryEntry,
   VocabCard,
   VocabCategory,
+  VoiceCapsuleEntry,
 } from '../types'
 
 interface TodayTabProps {
@@ -28,9 +34,12 @@ interface TodayTabProps {
   contentPacks: ContentPack[]
   dailyStats: DailyStats[]
   ieltsHistory: IeltsHistoryEntry[]
+  voiceCapsules: VoiceCapsuleEntry[]
   settings: AppSettings
+  onUpdateVoiceCapsules: (next: VoiceCapsuleEntry[]) => void
   onNavigate: (route: AppRoute) => void
   onOpenSettings: () => void
+  onNotify: (kind: 'success' | 'error' | 'info', text: string) => void
 }
 
 const CAT_META: Array<{ id: VocabCategory; label: string; color: string }> = [
@@ -46,10 +55,73 @@ export function TodayTab({
   contentPacks,
   dailyStats,
   ieltsHistory,
+  voiceCapsules,
   settings,
+  onUpdateVoiceCapsules,
   onNavigate,
   onOpenSettings,
+  onNotify,
 }: TodayTabProps) {
+  const [capsuleRec, setCapsuleRec] = useState(false)
+  const [capsuleSec, setCapsuleSec] = useState(0)
+  const capsuleRecorderRef = useRef<ActiveRecorder | null>(null)
+  const capsuleAudioRef = useRef<HTMLAudioElement | null>(null)
+
+  useEffect(() => {
+    if (!capsuleRec) return
+    const start = Date.now()
+    const id = window.setInterval(() => setCapsuleSec(Math.floor((Date.now() - start) / 1000)), 250)
+    return () => window.clearInterval(id)
+  }, [capsuleRec])
+
+  useEffect(() => {
+    return () => {
+      capsuleRecorderRef.current?.cancel()
+    }
+  }, [])
+
+  const startCapsule = async () => {
+    stopSpeaking()
+    try {
+      const rec = await startAudioRecording()
+      capsuleRecorderRef.current = rec
+      setCapsuleSec(0)
+      setCapsuleRec(true)
+    } catch (err) {
+      onNotify('error', err instanceof Error ? err.message : 'Нет доступа к микрофону')
+    }
+  }
+
+  const stopCapsule = async () => {
+    if (!capsuleRecorderRef.current) return
+    setCapsuleRec(false)
+    const dur = Math.max(1, capsuleSec)
+    try {
+      const { blob } = await capsuleRecorderRef.current.stop()
+      capsuleRecorderRef.current = null
+      const entry: VoiceCapsuleEntry = {
+        id: `cap-${Date.now()}`,
+        label: `Чекпоинт #${voiceCapsules.length + 1} (${new Date().toLocaleDateString('ru-RU')})`,
+        createdAt: Date.now(),
+        durationSec: dur,
+        audioBlob: blob,
+      }
+      onUpdateVoiceCapsules([entry, ...voiceCapsules].slice(0, 12))
+      onNotify('success', 'Голосовой чекпоинт сохранён! Сравнишь через 2 недели.')
+    } catch (err) {
+      capsuleRecorderRef.current = null
+      onNotify('error', err instanceof Error ? err.message : 'Слишком короткая запись')
+    }
+  }
+
+  const playCapsule = (blob: Blob) => {
+    stopSpeaking()
+    const url = URL.createObjectURL(blob)
+    if (!capsuleAudioRef.current) capsuleAudioRef.current = new Audio()
+    capsuleAudioRef.current.src = url
+    capsuleAudioRef.current.onended = () => URL.revokeObjectURL(url)
+    void capsuleAudioRef.current.play().catch(() => undefined)
+  }
   const todayStr = dateKey(new Date())
   const today = useMemo(
     () =>
@@ -268,55 +340,137 @@ export function TodayTab({
             </div>
             <ArrowRight className="h-4 w-4 shrink-0 text-zinc-500" />
           </button>
-          <div className="mt-2.5 flex gap-1.5 border-t border-zinc-800/80 pt-2.5">
+          <div className="mt-2.5 grid grid-cols-2 gap-1.5 border-t border-zinc-800/80 pt-2.5">
+            <button
+              type="button"
+              onClick={() => onNavigate({ tab: 'voice', sub: 'debate' })}
+              className="rounded-xl bg-zinc-950 px-2.5 py-1.5 text-[11px] font-bold text-rose-300 ring-1 ring-zinc-800 active:bg-zinc-800"
+            >
+              🔥 Спор / Пожар
+            </button>
             <button
               type="button"
               onClick={() => onNavigate({ tab: 'voice', sub: 'shadow' })}
-              className="flex-1 rounded-xl bg-zinc-950 px-2.5 py-1.5 text-[11px] font-semibold text-amber-300 ring-1 ring-zinc-800 active:bg-zinc-800"
+              className="rounded-xl bg-zinc-950 px-2.5 py-1.5 text-[11px] font-semibold text-amber-300 ring-1 ring-zinc-800 active:bg-zinc-800"
             >
-              A/B Эхо (сравнить свой голос · 0$)
+              A/B Эхо (0$)
             </button>
           </div>
         </div>
 
-        {/* Step 3: IELTS or Pre-Watch */}
-        <div className="grid grid-cols-2 gap-2">
+        {/* Step 3: IELTS, Blind Listening, Watchlist */}
+        <div className="grid grid-cols-3 gap-2">
           <button
             type="button"
             onClick={() => onNavigate({ tab: 'ielts', sub: 'speaking' })}
-            className="flex flex-col justify-between rounded-2xl border border-zinc-800 bg-zinc-900 p-3.5 text-left transition active:scale-[0.98]"
+            className="flex flex-col justify-between rounded-2xl border border-zinc-800 bg-zinc-900 p-3 text-left transition active:scale-[0.98]"
           >
             <div className="flex items-center justify-between">
               <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400">
                 <Award className="h-4 w-4" />
               </div>
-              {today.ieltsDrills > 0 && <CheckCircle2 className="h-4 w-4 text-emerald-400" />}
+              {today.ieltsDrills > 0 && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />}
             </div>
-            <div className="mt-2.5">
-              <div className="text-xs font-bold text-zinc-100">3A. IELTS Drill</div>
-              <div className="mt-0.5 text-[11px] text-zinc-400">Part 2 (2 мин) / Task 2</div>
+            <div className="mt-2">
+              <div className="text-xs font-bold text-zinc-100">IELTS</div>
+              <div className="text-[10px] text-zinc-400">Part 2 / Task 2</div>
             </div>
           </button>
 
           <button
             type="button"
-            onClick={() => onNavigate({ tab: 'content' })}
-            className="flex flex-col justify-between rounded-2xl border border-zinc-800 bg-zinc-900 p-3.5 text-left transition active:scale-[0.98]"
+            onClick={() => onNavigate({ tab: 'content', sub: 'listen' })}
+            className="flex flex-col justify-between rounded-2xl border border-zinc-800 bg-zinc-900 p-3 text-left transition active:scale-[0.98]"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400">
+                <Ear className="h-4 w-4" />
+              </div>
+            </div>
+            <div className="mt-2">
+              <div className="text-xs font-bold text-zinc-100">Уши</div>
+              <div className="text-[10px] text-zinc-400">Слепой слух</div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate({ tab: 'content', sub: 'watch' })}
+            className="flex flex-col justify-between rounded-2xl border border-zinc-800 bg-zinc-900 p-3 text-left transition active:scale-[0.98]"
           >
             <div className="flex items-center justify-between">
               <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-violet-500/15 text-violet-400">
-                <Film className="h-4 w-4" />
+                <Compass className="h-4 w-4" />
               </div>
-              {today.contentDrills > 0 && <CheckCircle2 className="h-4 w-4 text-emerald-400" />}
+              {today.contentDrills > 0 && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />}
             </div>
-            <div className="mt-2.5">
-              <div className="text-xs font-bold text-zinc-100">3B. Pre-Watch</div>
-              <div className="mt-0.5 text-[11px] text-zinc-400">
-                {contentPacks.length} пак(а) • Менталист
-              </div>
+            <div className="mt-2">
+              <div className="text-xs font-bold text-zinc-100">Гид ({contentPacks.length}+18)</div>
+              <div className="text-[10px] text-zinc-400">YT / Сериалы</div>
             </div>
           </button>
         </div>
+      </div>
+
+      {/* Voice Capsule До/После */}
+      <div className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-4">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <div className="text-xs font-bold text-zinc-100">Капсула голоса (До / После)</div>
+            <div className="text-[11px] text-zinc-400">
+              Записывай 30 сек про себя раз в неделю — через месяц офигеешь от разницы.
+            </div>
+          </div>
+          {capsuleRec ? (
+            <button
+              type="button"
+              onClick={() => void stopCapsule()}
+              className="flex shrink-0 items-center gap-1.5 rounded-xl bg-rose-500 px-3 py-2 text-xs font-bold text-white"
+            >
+              <Square className="h-3.5 w-3.5 fill-current" />
+              {capsuleSec}s
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void startCapsule()}
+              className="flex shrink-0 items-center gap-1.5 rounded-xl bg-amber-500/15 px-3 py-2 text-xs font-bold text-amber-300 ring-1 ring-amber-500/30"
+            >
+              <Mic className="h-3.5 w-3.5" />
+              Записать
+            </button>
+          )}
+        </div>
+
+        {voiceCapsules.length > 0 && (
+          <div className="mt-3 space-y-1.5">
+            {voiceCapsules.slice(0, 4).map((cap) => (
+              <div
+                key={cap.id}
+                className="flex items-center justify-between gap-2 rounded-xl bg-zinc-950 px-3 py-2"
+              >
+                <button
+                  type="button"
+                  onClick={() => playCapsule(cap.audioBlob)}
+                  className="flex flex-1 items-center gap-2 text-left text-xs text-zinc-200"
+                >
+                  <Play className="h-3.5 w-3.5 fill-current text-emerald-400" />
+                  <span className="truncate font-semibold">{cap.label}</span>
+                  <span className="font-mono text-[10px] text-zinc-500">{cap.durationSec}s</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateVoiceCapsules(voiceCapsules.filter((x) => x.id !== cap.id))
+                  }
+                  className="p-1 text-zinc-600 active:text-rose-400"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* 7-day activity chart */}

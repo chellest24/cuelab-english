@@ -91,6 +91,7 @@ export function VocabTab({
   const [revealed, setRevealed] = useState(false)
   const [showHint, setShowHint] = useState(false)
   const [extraNewBonus, setExtraNewBonus] = useState(0)
+  const [sessionStats, setSessionStats] = useState({ done: 0, passed: 0, startedAt: Date.now() })
 
   // Add / Edit modal
   const [editorCard, setEditorCard] = useState<{
@@ -192,6 +193,11 @@ export function VocabTab({
       onUpdateCards(updated)
       setRevealed(false)
       setShowHint(false)
+      setSessionStats((s) => ({
+        done: s.done + 1,
+        passed: s.passed + (rating === 'again' ? 0 : 1),
+        startedAt: s.done === 0 ? Date.now() : s.startedAt,
+      }))
       onReviewCompleted(wasNew)
     },
     [currentDue, cards, onUpdateCards, onReviewCompleted],
@@ -592,6 +598,23 @@ export function VocabTab({
               </div>
             </div>
 
+            {/* Session progress strip */}
+            {sessionStats.done > 0 && currentDue && (
+              <div className="h-1 w-full shrink-0 overflow-hidden rounded-full bg-zinc-900">
+                <div
+                  className="h-full bg-emerald-400 transition-all"
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      Math.round(
+                        (sessionStats.done / (sessionStats.done + queueInfo.queue.length)) * 100,
+                      ),
+                    )}%`,
+                  }}
+                />
+              </div>
+            )}
+
             {currentDue ? (
               <>
                 <div
@@ -875,6 +898,19 @@ export function VocabTab({
                 <div className="mt-3 text-base font-bold text-zinc-100">
                   Дневная норма FSRS закрыта
                 </div>
+                {sessionStats.done > 0 && (
+                  <div className="mt-2.5 flex items-center gap-3 rounded-2xl border border-zinc-800 bg-zinc-950 px-4 py-2 font-mono text-xs">
+                    <span className="text-amber-300">{sessionStats.done} карт.</span>
+                    <span className="text-zinc-700">·</span>
+                    <span className="text-emerald-400">
+                      {Math.round((sessionStats.passed / sessionStats.done) * 100)}% точность
+                    </span>
+                    <span className="text-zinc-700">·</span>
+                    <span className="text-zinc-400">
+                      {Math.max(1, Math.round((Date.now() - sessionStats.startedAt) / 60000))} мин
+                    </span>
+                  </div>
+                )}
                 <p className="mt-1 text-xs leading-relaxed text-zinc-400">
                   Иди в «Голос → A/B Эхо» или интервью и проговори эти фразы ртом — пассивные
                   карточки не сдадут за тебя экзамен.

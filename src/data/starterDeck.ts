@@ -1,4 +1,5 @@
 import { createInitialFsrsState } from '../lib/fsrs'
+import { buildExtraStarterCards } from './extraDeck'
 import type { PhraseRegister, VocabCard, VocabCategory } from '../types'
 
 interface SeedItem {
@@ -983,7 +984,7 @@ const SEEDS: SeedItem[] = [
 
 export function buildStarterDeck(): VocabCard[] {
   const now = new Date()
-  return SEEDS.map((item, idx) => ({
+  const baseCards: VocabCard[] = SEEDS.map((item, idx) => ({
     id: item.id,
     en: item.en,
     ru: item.ru,
@@ -998,4 +999,5 @@ export function buildStarterDeck(): VocabCard[] {
     createdAt: now.getTime() - (SEEDS.length - idx) * 1000,
     fsrs: createInitialFsrsState(now),
   }))
+  return [...baseCards, ...buildExtraStarterCards()]
 }

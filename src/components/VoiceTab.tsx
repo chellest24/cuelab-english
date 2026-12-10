@@ -12,6 +12,7 @@ import {
   Plus,
   RefreshCw,
   Send,
+  Sparkles,
   Square,
   Volume2,
   X,
@@ -26,6 +27,7 @@ import {
 } from '../lib/audio'
 import {
   debriefVoiceSession,
+  generateFreshScenario,
   getSpeakingHints,
   runVoiceSparringTurn,
   transcribeAudio,
@@ -69,12 +71,20 @@ type VoiceSubView = VoiceMode | 'shadow'
 const MODE_META: Array<{ id: VoiceSubView; label: string; sub: string; category: VocabCategory }> = [
   { id: 'saint-louis', label: 'Saint Louis', sub: 'Интервью', category: 'sound' },
   { id: 'sound-eng', label: 'Звукореж', sub: 'Студия', category: 'sound' },
-  { id: 'free-talk', label: 'Трёп', sub: 'Тачки/сериал', category: 'mentalist' },
+  { id: 'debate', label: '🔥 Спор', sub: 'Пожар/батл', category: 'sound' },
+  { id: 'free-talk', label: 'Трёп', sub: 'Тачки/кино', category: 'mentalist' },
   { id: 'shadow', label: 'A/B Эхо', sub: 'Shadowing', category: 'sound' },
 ]
 
 function parseVoiceSub(v?: string): VoiceSubView {
-  if (v === 'saint-louis' || v === 'sound-eng' || v === 'free-talk' || v === 'shadow') return v
+  if (
+    v === 'saint-louis' ||
+    v === 'sound-eng' ||
+    v === 'debate' ||
+    v === 'free-talk' ||
+    v === 'shadow'
+  )
+    return v
   return 'saint-louis'
 }
 
@@ -113,6 +123,7 @@ export function VoiceTab({
   const [loadingHints, setLoadingHints] = useState(false)
   const [debrief, setDebrief] = useState<VoiceSessionDebrief | null>(null)
   const [loadingDebrief, setLoadingDebrief] = useState(false)
+  const [generatingTopic, setGeneratingTopic] = useState(false)
 
   // A/B Shadowing state (works $0 offline with local blob playback!)
   const shadowPool = useMemo(() => {
@@ -192,6 +203,33 @@ export function VoiceTab({
       },
     ])
     onNotify('info', 'Новая тема загружена')
+  }
+
+  const handleGenerateAiTopic = async () => {
+    if (!settings.apiKey.trim()) {
+      resetCurrentQuestion()
+      return
+    }
+    setGeneratingTopic(true)
+    setError(null)
+    try {
+      const fresh = await generateFreshScenario(settings.apiKey, settings.model, chatMode)
+      setHints(null)
+      setDebrief(null)
+      setModeMessages(chatMode, [
+        {
+          id: `ai-init-${Date.now()}`,
+          role: 'interviewer',
+          text: fresh.prompt,
+          timestamp: Date.now(),
+        },
+      ])
+      onNotify('success', `Новая тема от ИИ: ${fresh.title}`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Не удалось сгенерировать тему.')
+    } finally {
+      setGeneratingTopic(false)
+    }
   }
 
   const cycleSpeed = () => {
@@ -401,10 +439,10 @@ export function VoiceTab({
 
   return (
     <div className="flex h-full flex-col">
-      {/* 4-mode bar + speed + reset */}
+      {/* 5-mode scrollable bar + speed + fresh topic */}
       <div className="shrink-0 border-b border-zinc-800/80 bg-zinc-950/90 px-3 py-2.5">
         <div className="flex items-center gap-1.5">
-          <div className="grid flex-1 grid-cols-4 gap-1">
+          <div className="no-scrollbar flex flex-1 gap-1.5 overflow-x-auto">
             {MODE_META.map((m) => {
               const active = subView === m.id
               return (
@@ -412,14 +450,14 @@ export function VoiceTab({
                   key={m.id}
                   type="button"
                   onClick={() => switchSub(m.id)}
-                  className={`rounded-xl px-1.5 py-2 text-left transition active:scale-[0.98] ${
+                  className={`shrink-0 rounded-xl px-2.5 py-1.5 text-left transition active:scale-[0.98] ${
                     active
                       ? 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/50'
                       : 'bg-zinc-900 text-zinc-400 active:bg-zinc-800'
                   }`}
                 >
-                  <div className="truncate text-[11px] font-bold">{m.label}</div>
-                  <div className="truncate text-[9px] opacity-75">{m.sub}</div>
+                  <div className="text-[11px] font-bold whitespace-nowrap">{m.label}</div>
+                  <div className="text-[9px] whitespace-nowrap opacity-75">{m.sub}</div>
                 </button>
               )
             })}
@@ -428,19 +466,34 @@ export function VoiceTab({
             type="button"
             onClick={cycleSpeed}
             title="Скорость речи"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-zinc-900 font-mono text-[11px] font-bold text-zinc-300 ring-1 ring-zinc-800 active:bg-zinc-800"
+            className="flex h-10 w-9 shrink-0 items-center justify-center rounded-xl bg-zinc-900 font-mono text-[10px] font-bold text-zinc-300 ring-1 ring-zinc-800 active:bg-zinc-800"
           >
             {settings.ttsSpeed}x
           </button>
           {subView !== 'shadow' && (
-            <button
-              type="button"
-              onClick={resetCurrentQuestion}
-              title="Новый вопрос"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-zinc-900 text-zinc-300 ring-1 ring-zinc-800 active:bg-zinc-800"
-            >
-              <RefreshCw className="h-4 w-4" />
-            </button>
+            <>
+              <button
+                type="button"
+                disabled={generatingTopic}
+                onClick={() => void handleGenerateAiTopic()}
+                title="Свежая тема от ИИ (бесконечно)"
+                className="flex h-10 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/30 active:bg-amber-500/25"
+              >
+                {generatingTopic ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Sparkles className="h-4 w-4" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={resetCurrentQuestion}
+                title="Следующий готовый вопрос"
+                className="flex h-10 w-9 shrink-0 items-center justify-center rounded-xl bg-zinc-900 text-zinc-300 ring-1 ring-zinc-800 active:bg-zinc-800"
+              >
+                <RefreshCw className="h-4 w-4" />
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -589,7 +642,9 @@ export function VoiceTab({
                           ? 'Saint Louis Admissions'
                           : chatMode === 'sound-eng'
                             ? 'Senior Audio Engineer'
-                            : 'Native Buddy'}
+                            : chatMode === 'debate'
+                              ? '🔥 Спор / Студийный пожар'
+                              : 'Native Buddy'}
                       </span>
                       <button
                         type="button"

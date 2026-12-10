@@ -180,6 +180,13 @@ export async function getSpeakingHints(
         { en: 'Then I A/B against a reference track so it translates well...', ru: 'Потом сверяю A/B с референсом, чтобы хорошо переносилось...' },
       ]
     }
+    if (mode === 'debate') {
+      return [
+        { en: 'I completely disagree — from a practical standpoint...', ru: 'Вообще не согласен — с практической точки зрения...' },
+        { en: 'That take sounds good on paper, yet in the real world...', ru: 'На бумаге это звучит красиво, но в реальности...' },
+        { en: 'Let us not jump to conclusions — it really boils down to...', ru: 'Не торопись с выводами — всё сводится к...' },
+      ]
+    }
     return [
       { en: 'Off the top of my head, I would say...', ru: 'Навскидку я бы сказал...' },
       { en: 'On the flip side, what drives me crazy is...', ru: 'С другой стороны, меня бесит...' },
@@ -211,8 +218,42 @@ const MODE_PERSONAS: Record<VoiceMode, string> = {
     'You are an admissions interviewer at Saint Louis College of Music in Rome interviewing a Russian sound engineer applicant. Ask realistic, probing follow-up questions about their background, projects, why Rome/Saint Louis, musical taste, and career goals. Keep your reply concise (2-3 natural spoken sentences) so it flows like a real interview.',
   'sound-eng':
     'You are a senior mixing/recording engineer in an international studio talking shop with a fellow sound engineer. Push them to explain their technical choices clearly in English: signal flow, gain staging, EQ, compression (attack/release/ratio), phase, acoustics, mic placement, Pro Tools/DAW workflow. Reply in 2-3 crisp spoken sentences with one sharp follow-up question.',
+  debate:
+    'You are a sharp, opinionated sparring partner running provocative debates and studio crisis simulations (analog vs digital, cars, AI in music, difficult studio clients, The Mentalist, Reddit hot takes). Push back directly, challenge weak arguments with wit and realism, and keep replies to 2-3 punchy spoken sentences ending with a pointed counter-question.',
   'free-talk':
     'You are a witty, sharp English-speaking friend chatting casually about cars, YouTube car builds, The Mentalist TV show, podcasts, or Reddit debates. Speak naturally with B2/C1 colloquial phrasing, contractions, and real energy. Keep replies to 2-3 punchy spoken sentences ending with an engaging question.',
+}
+
+export async function generateFreshScenario(
+  apiKey: string,
+  model: string,
+  kind: VoiceMode | 'ielts-part2' | 'ielts-writing',
+): Promise<{ title: string; prompt: string; bullets?: string[] }> {
+  const instructions: Record<typeof kind, string> = {
+    'saint-louis':
+      'Create 1 fresh, realistic Saint Louis College of Music (Rome) Sound Engineering admissions interview question.',
+    'sound-eng':
+      'Create 1 fresh, practical studio troubleshooting or audio physics question for a mixing/recording engineer.',
+    debate:
+      'Create 1 spicy, provocative debate or studio client crisis prompt (about audio gear, mixing, cars, AI, or The Mentalist) that makes a sound engineer immediately want to argue back in English.',
+    'free-talk':
+      'Create 1 fun, engaging casual conversation opener about cars, YouTube, podcasts, Reddit, or TV series like The Mentalist.',
+    'ielts-part2':
+      'Create 1 fresh official-style IELTS Speaking Part 2 Cue Card with 4 bullet points relevant to a creative/tech/music young professional.',
+    'ielts-writing':
+      'Create 1 fresh official-style IELTS Writing Task 2 essay question (250+ words) on technology, cities/transport, education, media, or creative careers.',
+  }
+  const system = `${instructions[kind]}
+Return STRICT JSON:
+{ "title": "short 2-5 word title", "prompt": "the English prompt", "bullets": ["optional 4 bullets for ielts-part2 only"] }`
+
+  return callJsonChat<{ title: string; prompt: string; bullets?: string[] }>(
+    apiKey,
+    model,
+    system,
+    `Generate a completely fresh, non-generic prompt. Random seed: ${Date.now()}`,
+    0.9,
+  )
 }
 
 export async function runVoiceSparringTurn(

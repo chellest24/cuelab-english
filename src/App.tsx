@@ -23,6 +23,7 @@ import {
   saveIeltsDraft,
   saveIeltsHistory,
   saveSettings,
+  saveVoiceCapsules,
   saveVoiceSessions,
   todayKey,
 } from './lib/storage'
@@ -36,6 +37,7 @@ import type {
   MainTab,
   VocabCard,
   VocabCategory,
+  VoiceCapsuleEntry,
   VoiceSessionsMap,
 } from './types'
 
@@ -50,6 +52,7 @@ export default function App() {
   const [voiceSessions, setVoiceSessions] = useState<VoiceSessionsMap>(() =>
     createDefaultVoiceSessions(),
   )
+  const [voiceCapsules, setVoiceCapsules] = useState<VoiceCapsuleEntry[]>([])
   const [ieltsHistory, setIeltsHistory] = useState<IeltsHistoryEntry[]>([])
   const [ieltsDraft, setIeltsDraft] = useState<IeltsDraftState>(DEFAULT_IELTS_DRAFT)
   const [showSettings, setShowSettings] = useState(false)
@@ -69,6 +72,7 @@ export default function App() {
       setDailyStats(data.dailyStats)
       setSettings(data.settings)
       setVoiceSessions(data.voiceSessions)
+      setVoiceCapsules(data.voiceCapsules)
       setIeltsHistory(data.ieltsHistory)
       setIeltsDraft(data.ieltsDraft)
       setLoaded(true)
@@ -93,6 +97,26 @@ export default function App() {
   const updateVoiceSessions = (next: VoiceSessionsMap) => {
     setVoiceSessions(next)
     void saveVoiceSessions(next)
+  }
+
+  const updateVoiceCapsules = (next: VoiceCapsuleEntry[]) => {
+    setVoiceCapsules(next)
+    void saveVoiceCapsules(next)
+  }
+
+  const handleStartVoiceTopic = (prompt: string) => {
+    updateVoiceSessions({
+      ...voiceSessions,
+      'free-talk': [
+        {
+          id: `topic-${Date.now()}`,
+          role: 'interviewer',
+          text: prompt,
+          timestamp: Date.now(),
+        },
+      ],
+    })
+    navigate({ tab: 'voice', sub: 'free-talk' })
   }
 
   const updateIeltsDraft = (next: IeltsDraftState) => {
@@ -277,9 +301,12 @@ export default function App() {
             contentPacks={contentPacks}
             dailyStats={dailyStats}
             ieltsHistory={ieltsHistory}
+            voiceCapsules={voiceCapsules}
             settings={settings}
+            onUpdateVoiceCapsules={updateVoiceCapsules}
             onNavigate={navigate}
             onOpenSettings={() => setShowSettings(true)}
+            onNotify={notify}
           />
         )}
         {route.tab === 'voice' && (
@@ -335,8 +362,10 @@ export default function App() {
             packs={contentPacks}
             settings={settings}
             onUpdatePacks={updatePacks}
+            onUpdateSettings={updateSettings}
             onNavigate={navigate}
             onGoBack={goBack}
+            onStartVoiceTopic={handleStartVoiceTopic}
             onSavePhrase={handleSavePhrase}
             onContentDrillCompleted={() => bumpTodayStat({ contentDrills: 1 })}
             onOpenSettings={() => setShowSettings(true)}

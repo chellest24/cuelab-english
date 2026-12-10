@@ -4,10 +4,14 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Compass,
+  Ear,
+  ExternalLink,
   FileText,
   Film,
   List,
   Loader2,
+  MessageSquare,
   Play,
   Plus,
   Sparkles,
@@ -15,6 +19,11 @@ import {
   Upload,
   Volume2,
 } from 'lucide-react'
+import {
+  BLIND_LISTENING_CLIPS,
+  WATCHLIST_ITEMS,
+  type WatchlistItem,
+} from '../data/immersionLibrary'
 import { speakEnglish, unlockAudioPlayback } from '../lib/audio'
 import { extractPhrasesFromContent } from '../lib/openai'
 import { cleanSubtitleOrText } from '../lib/parsers'
@@ -32,8 +41,10 @@ interface ContentTabProps {
   packs: ContentPack[]
   settings: AppSettings
   onUpdatePacks: (next: ContentPack[]) => void
+  onUpdateSettings: (next: AppSettings) => void
   onNavigate: (route: AppRoute) => void
   onGoBack: (fallback: AppRoute) => void
+  onStartVoiceTopic: (prompt: string) => void
   onSavePhrase: (phrase: {
     en: string
     ru: string
@@ -54,14 +65,24 @@ const SOURCE_LABELS: Record<ContentPack['sourceType'], string> = {
   text: 'Статья',
 }
 
+const WATCH_FILTERS: Array<{ id: WatchlistItem['kind'] | 'all'; label: string }> = [
+  { id: 'all', label: 'Все (18)' },
+  { id: 'series', label: 'Сериалы' },
+  { id: 'youtube-audio', label: 'YT: Звук' },
+  { id: 'youtube-cars', label: 'YT: Тачки' },
+  { id: 'podcast', label: 'Подкасты' },
+]
+
 export function ContentTab({
   routeSub,
   routeParam,
   packs,
   settings,
   onUpdatePacks,
+  onUpdateSettings,
   onNavigate,
   onGoBack,
+  onStartVoiceTopic,
   onSavePhrase,
   onContentDrillCompleted,
   onOpenSettings,
@@ -77,6 +98,19 @@ export function ContentTab({
   const [drillIdx, setDrillIdx] = useState(0)
   const [showAnswer, setShowAnswer] = useState(false)
   const [savedSet, setSavedSet] = useState<Record<string, boolean>>({})
+
+  // Blind Listening state
+  const [listenIdx, setListenIdx] = useState(0)
+  const [listenRevealed, setListenRevealed] = useState(false)
+  const [listenTopicFilter, setListenTopicFilter] = useState<
+    'all' | 'mentalist' | 'studio' | 'cars' | 'podcast'
+  >('all')
+
+  // Watchlist filter
+  const [watchFilter, setWatchFilter] = useState<WatchlistItem['kind'] | 'all'>('all')
+
+  const subSection: 'prewatch' | 'listen' | 'watch' =
+    routeSub === 'listen' ? 'listen' : routeSub === 'watch' ? 'watch' : 'prewatch'
 
   const activePack = useMemo(() => {
     if (routeSub !== 'pack' || !routeParam) return null
@@ -190,6 +224,21 @@ export function ContentTab({
     onNotify('info', 'Разбор удалён')
   }
 
+  const filteredClips = useMemo(
+    () =>
+      BLIND_LISTENING_CLIPS.filter((c) =>
+        listenTopicFilter === 'all' ? true : c.topic === listenTopicFilter,
+      ),
+    [listenTopicFilter],
+  )
+  const activeClip = filteredClips[listenIdx % Math.max(1, filteredClips.length)]
+
+  const filteredWatchlist = useMemo(
+    () =>
+      WATCHLIST_ITEMS.filter((w) => (watchFilter === 'all' ? true : w.kind === watchFilter)),
+    [watchFilter],
+  )
+
   // Active Pack View (Route: #/content/pack/:id)
   if (activePack) {
     const safeIdx = Math.min(drillIdx, Math.max(0, activePack.phrases.length - 1))
@@ -199,8 +248,7 @@ export function ContentTab({
 
     return (
       <div className="flex h-full flex-col px-3.5 py-3">
-        {/* Pack top bar */}
-        <div className="flex items-center justify-between gap-2 pb-2.5">
+        <div className="flex shrink-0 items-center justify-between gap-2 pb-2.5">
           <button
             type="button"
             onClick={() => onGoBack({ tab: 'content' })}
@@ -227,7 +275,7 @@ export function ContentTab({
 
         {packViewMode === 'drill' ? (
           <>
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-900">
+            <div className="h-1.5 w-full shrink-0 overflow-hidden rounded-full bg-zinc-900">
               <div
                 className="h-full bg-amber-500 transition-all"
                 style={{ width: `${((safeIdx + 1) / total) * 100}%` }}
@@ -320,8 +368,7 @@ export function ContentTab({
                   >
                     {isSaved ? (
                       <>
-                        <Check className="h-4 w-4" />
-                        В FSRS
+                        <Check className="h-4 w-4" />В FSRS
                       </>
                     ) : (
                       <>
@@ -344,7 +391,7 @@ export function ContentTab({
                           ),
                         )
                         onContentDrillCompleted()
-                        onNotify('success', 'Pre-Watch пройден — можно включать серию с EN-сабами!')
+                        onNotify('success', 'Pre-Watch пройден — включай серию с EN-сабами!')
                         onNavigate({ tab: 'content' })
                       }
                     }}
@@ -364,7 +411,6 @@ export function ContentTab({
             )}
           </>
         ) : (
-          /* Checklist view of all phrases in pack */
           <div className="flex min-h-0 flex-1 flex-col gap-2">
             <div className="flex justify-end">
               <button
@@ -379,10 +425,7 @@ export function ContentTab({
               {activePack.phrases.map((p, i) => {
                 const saved = savedSet[p.en.toLowerCase()]
                 return (
-                  <div
-                    key={i}
-                    className="rounded-2xl border border-zinc-800 bg-zinc-900 p-3"
-                  >
+                  <div key={i} className="rounded-2xl border border-zinc-800 bg-zinc-900 p-3">
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <div className="flex items-center gap-1.5">
@@ -435,154 +478,451 @@ export function ContentTab({
   }
 
   return (
-    <div className="h-full space-y-4 overflow-y-auto px-3.5 py-3.5">
-      {/* Extractor Card */}
-      <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-4">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-500/15 text-violet-400">
-            <Film className="h-4 w-4" />
-          </div>
-          <div>
-            <h2 className="text-sm font-bold text-zinc-100">Pre-Watch / Разбор контента</h2>
-            <p className="text-[11px] text-zinc-400">
-              Загрузи .srt серии «Менталиста» или вставь Reddit / транскрипт ролика про тачки.
-            </p>
-          </div>
+    <div className="flex h-full flex-col">
+      {/* 3-way sub-nav: Pre-Watch | Слепой слух | Что смотреть */}
+      <div className="shrink-0 border-b border-zinc-800/80 bg-zinc-950/90 px-3 py-2.5">
+        <div className="grid grid-cols-3 gap-1 rounded-xl bg-zinc-900 p-1">
+          <button
+            type="button"
+            onClick={() => onNavigate({ tab: 'content' })}
+            className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-xs font-bold transition ${
+              subSection === 'prewatch' ? 'bg-amber-500 text-zinc-950' : 'text-zinc-400'
+            }`}
+          >
+            <Film className="h-3.5 w-3.5" />
+            Pre-Watch
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate({ tab: 'content', sub: 'listen' })}
+            className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-xs font-bold transition ${
+              subSection === 'listen' ? 'bg-amber-500 text-zinc-950' : 'text-zinc-400'
+            }`}
+          >
+            <Ear className="h-3.5 w-3.5" />
+            Уши (12)
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate({ tab: 'content', sub: 'watch' })}
+            className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-xs font-bold transition ${
+              subSection === 'watch' ? 'bg-amber-500 text-zinc-950' : 'text-zinc-400'
+            }`}
+          >
+            <Compass className="h-3.5 w-3.5" />
+            Гид (18)
+          </button>
         </div>
-
-        <div className="mt-3 grid grid-cols-4 gap-1">
-          {(Object.keys(SOURCE_LABELS) as Array<ContentPack['sourceType']>).map((st) => (
-            <button
-              key={st}
-              type="button"
-              onClick={() => setSourceType(st)}
-              className={`rounded-xl py-1.5 text-[11px] font-semibold ${
-                sourceType === st
-                  ? 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/40'
-                  : 'bg-zinc-950 text-zinc-400'
-              }`}
-            >
-              {SOURCE_LABELS[st]}
-            </button>
-          ))}
-        </div>
-
-        <div className="mt-3 flex gap-2">
-          <input
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="Название (напр. The Mentalist S01E02)"
-            className="flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-zinc-100 placeholder:text-zinc-600 focus:border-amber-500 focus:outline-none"
-          />
-          <label className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl bg-zinc-800 px-3 py-2 text-xs font-semibold text-zinc-200 active:bg-zinc-700">
-            <Upload className="h-4 w-4 text-amber-400" />
-            .SRT
-            <input
-              type="file"
-              accept=".srt,.vtt,.txt"
-              onChange={(e) => void handleFileUpload(e)}
-              className="hidden"
-            />
-          </label>
-        </div>
-
-        <textarea
-          rows={4}
-          value={rawText}
-          onChange={(e) => setRawText(e.target.value)}
-          placeholder="Вставь английские субтитры, транскрипт YouTube или ветку с Reddit (таймкоды и UI-мусор вырежутся сами)..."
-          className="mt-2.5 w-full rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-zinc-100 placeholder:text-zinc-600 focus:border-amber-500 focus:outline-none"
-        />
-
-        {error && (
-          <div className="mt-2 rounded-xl bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
-            {error}
-          </div>
-        )}
-
-        <button
-          type="button"
-          disabled={extracting || !rawText.trim()}
-          onClick={() => void handleExtract()}
-          className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl bg-amber-500 py-3 text-sm font-bold text-zinc-950 active:scale-[0.99] disabled:opacity-40"
-        >
-          {extracting ? (
-            <>
-              <Loader2 className="h-4 w-4 animate-spin" />
-              Выжимаю живые фразы B1→B2...
-            </>
-          ) : (
-            <>
-              <Sparkles className="h-4 w-4" />
-              Собрать Pre-Watch пак (5 мин)
-            </>
-          )}
-        </button>
       </div>
 
-      {/* Saved Content Packs */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between px-1">
-          <h3 className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
-            Готовые разборы ({packs.length})
-          </h3>
-        </div>
-
-        {packs.length === 0 ? (
-          <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-5 text-center text-xs text-zinc-500">
-            <FileText className="mx-auto mb-2 h-6 w-6 opacity-50" />
-            Загрузи .srt файл любой серии или кусок треда с Reddit.
-          </div>
-        ) : (
-          packs.map((pack) => (
-            <div
-              key={pack.id}
-              className="rounded-2xl border border-zinc-800 bg-zinc-900 p-3.5"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="truncate text-sm font-bold text-zinc-100">{pack.title}</span>
-                    {pack.completedAt && (
-                      <span className="shrink-0 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
-                        Пройден
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-0.5 text-[11px] text-zinc-400">
-                    {SOURCE_LABELS[pack.sourceType]} • {pack.phrases.length} фраз B1→B2
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => deletePack(pack.id)}
-                  className="rounded-xl p-1.5 text-zinc-500 active:text-rose-400"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
+      {/* SUB 1: PRE-WATCH */}
+      {subSection === 'prewatch' && (
+        <div className="flex-1 space-y-4 overflow-y-auto px-3.5 py-3.5">
+          <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-4">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-500/15 text-violet-400">
+                <Film className="h-4 w-4" />
               </div>
-              <div className="mt-3 flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => openPack(pack, 'drill')}
-                  className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-amber-500 py-2 text-xs font-bold text-zinc-950 active:scale-[0.98]"
-                >
-                  <Play className="h-3.5 w-3.5 fill-current" />
-                  5-мин прогон
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openPack(pack, 'list')}
-                  className="flex items-center justify-center gap-1.5 rounded-xl bg-zinc-800 px-3.5 py-2 text-xs font-semibold text-zinc-200"
-                >
-                  <List className="h-3.5 w-3.5" />
-                  Список
-                </button>
+              <div>
+                <h2 className="text-sm font-bold text-zinc-100">Pre-Watch / Разбор контента</h2>
+                <p className="text-[11px] text-zinc-400">
+                  Загрузи .srt серии «Менталиста» или вставь Reddit / транскрипт ролика про тачки.
+                </p>
               </div>
             </div>
-          ))
-        )}
-      </div>
+
+            <div className="mt-3 grid grid-cols-4 gap-1">
+              {(Object.keys(SOURCE_LABELS) as Array<ContentPack['sourceType']>).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setSourceType(st)}
+                  className={`rounded-xl py-1.5 text-[11px] font-semibold ${
+                    sourceType === st
+                      ? 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/40'
+                      : 'bg-zinc-950 text-zinc-400'
+                  }`}
+                >
+                  {SOURCE_LABELS[st]}
+                </button>
+              ))}
+            </div>
+
+            <div className="mt-3 flex gap-2">
+              <input
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Название (напр. The Mentalist S01E02)"
+                className="flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-zinc-100 placeholder:text-zinc-600 focus:border-amber-500 focus:outline-none"
+              />
+              <label className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl bg-zinc-800 px-3 py-2 text-xs font-semibold text-zinc-200 active:bg-zinc-700">
+                <Upload className="h-4 w-4 text-amber-400" />
+                .SRT
+                <input
+                  type="file"
+                  accept=".srt,.vtt,.txt"
+                  onChange={(e) => void handleFileUpload(e)}
+                  className="hidden"
+                />
+              </label>
+            </div>
+
+            <textarea
+              rows={4}
+              value={rawText}
+              onChange={(e) => setRawText(e.target.value)}
+              placeholder="Вставь английские субтитры, транскрипт YouTube или ветку с Reddit (таймкоды и UI-мусор вырежутся сами)..."
+              className="mt-2.5 w-full rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-zinc-100 placeholder:text-zinc-600 focus:border-amber-500 focus:outline-none"
+            />
+
+            {error && (
+              <div className="mt-2 rounded-xl bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+                {error}
+              </div>
+            )}
+
+            <button
+              type="button"
+              disabled={extracting || !rawText.trim()}
+              onClick={() => void handleExtract()}
+              className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl bg-amber-500 py-3 text-sm font-bold text-zinc-950 active:scale-[0.99] disabled:opacity-40"
+            >
+              {extracting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Выжимаю живые фразы B1→B2...
+                </>
+              ) : (
+                <>
+                  <Sparkles className="h-4 w-4" />
+                  Собрать Pre-Watch пак (5 мин)
+                </>
+              )}
+            </button>
+          </div>
+
+          <div className="space-y-2">
+            <h3 className="px-1 text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+              Готовые разборы ({packs.length})
+            </h3>
+            {packs.length === 0 ? (
+              <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-5 text-center text-xs text-zinc-500">
+                <FileText className="mx-auto mb-2 h-6 w-6 opacity-50" />
+                Загрузи .srt файл любой серии или кусок треда с Reddit.
+              </div>
+            ) : (
+              packs.map((pack) => (
+                <div key={pack.id} className="rounded-2xl border border-zinc-800 bg-zinc-900 p-3.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate text-sm font-bold text-zinc-100">
+                          {pack.title}
+                        </span>
+                        {pack.completedAt && (
+                          <span className="shrink-0 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
+                            Пройден
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-zinc-400">
+                        {SOURCE_LABELS[pack.sourceType]} • {pack.phrases.length} фраз B1→B2
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => deletePack(pack.id)}
+                      className="rounded-xl p-1.5 text-zinc-500 active:text-rose-400"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <div className="mt-3 flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openPack(pack, 'drill')}
+                      className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-amber-500 py-2 text-xs font-bold text-zinc-950 active:scale-[0.98]"
+                    >
+                      <Play className="h-3.5 w-3.5 fill-current" />
+                      5-мин прогон
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openPack(pack, 'list')}
+                      className="flex items-center justify-center gap-1.5 rounded-xl bg-zinc-800 px-3.5 py-2 text-xs font-semibold text-zinc-200"
+                    >
+                      <List className="h-3.5 w-3.5" />
+                      Список
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* SUB 2: BLIND LISTENING (CONNECTED SPEECH TRAINER) */}
+      {subSection === 'listen' && activeClip && (
+        <div className="flex min-h-0 flex-1 flex-col gap-3 px-3.5 py-3">
+          {/* Filter + speed */}
+          <div className="flex shrink-0 items-center justify-between gap-2">
+            <div className="no-scrollbar flex gap-1 overflow-x-auto">
+              {(
+                [
+                  { id: 'all', label: 'Все' },
+                  { id: 'mentalist', label: 'Менталист' },
+                  { id: 'studio', label: 'Студия' },
+                  { id: 'cars', label: 'Тачки' },
+                  { id: 'podcast', label: 'Подкасты' },
+                ] as const
+              ).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => {
+                    setListenTopicFilter(t.id)
+                    setListenIdx(0)
+                    setListenRevealed(false)
+                  }}
+                  className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                    listenTopicFilter === t.id
+                      ? 'bg-zinc-100 text-zinc-950'
+                      : 'bg-zinc-900 text-zinc-400 ring-1 ring-zinc-800'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const order: Array<0.85 | 1 | 1.15> = [0.85, 1, 1.15]
+                const next = order[(order.indexOf(settings.ttsSpeed) + 1) % order.length]
+                onUpdateSettings({ ...settings, ttsSpeed: next })
+              }}
+              className="shrink-0 rounded-xl bg-zinc-900 px-2.5 py-1 font-mono text-[11px] font-bold text-amber-300 ring-1 ring-zinc-800"
+            >
+              {settings.ttsSpeed}x
+            </button>
+          </div>
+
+          {/* Blind Listening Card */}
+          <div
+            key={activeClip.id}
+            className="animate-card-in flex min-h-0 flex-1 flex-col overflow-y-auto rounded-3xl border border-zinc-800 bg-gradient-to-b from-zinc-900 to-zinc-950 p-5"
+          >
+            <div className="flex items-center justify-between">
+              <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 font-mono text-[11px] font-bold text-amber-300">
+                СЛЕПОЙ СЛУХ · {(listenIdx % filteredClips.length) + 1}/{filteredClips.length}
+              </span>
+              <span className="font-mono text-[11px] text-zinc-500">{activeClip.level}</span>
+            </div>
+
+            {!listenRevealed ? (
+              <div className="my-auto py-6 text-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    unlockAudioPlayback()
+                    void speakEnglish(activeClip.text, settings)
+                  }}
+                  className="mx-auto flex h-24 w-24 items-center justify-center rounded-full bg-amber-500 text-zinc-950 shadow-xl shadow-amber-500/20 active:scale-95"
+                >
+                  <Volume2 className="h-10 w-10" />
+                </button>
+                <div className="mt-4 text-sm font-bold text-zinc-100">
+                  Послушай без текста ({settings.ttsSpeed}x)
+                </div>
+                <p className="mt-1 text-xs leading-relaxed text-zinc-400">
+                  Попробуй разобрать всю реплику целиком на слух, особенно «проглоченные» связки.
+                  Потом открой расшифровку.
+                </p>
+              </div>
+            ) : (
+              <div className="mt-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                    Что реально сказали
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      unlockAudioPlayback()
+                      void speakEnglish(activeClip.text, settings)
+                    }}
+                    className="flex items-center gap-1 rounded-lg bg-zinc-800 px-2.5 py-1 text-[11px] font-semibold text-amber-300"
+                  >
+                    <Volume2 className="h-3.5 w-3.5" />
+                    Ещё раз
+                  </button>
+                </div>
+
+                <p className="select-text text-base font-bold leading-relaxed text-zinc-100">
+                  «{activeClip.text}»
+                </p>
+
+                <div className="rounded-xl border border-amber-500/25 bg-amber-500/8 p-3">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                    Как это звучит на скорости (Connected Speech)
+                  </div>
+                  <p className="mt-1 font-mono text-xs leading-relaxed text-amber-100/90">
+                    {activeClip.spokenHint}
+                  </p>
+                </div>
+
+                <p className="text-xs leading-relaxed text-zinc-300">{activeClip.ru}</p>
+
+                <div className="space-y-1.5">
+                  {activeClip.reductions.map((r, i) => (
+                    <div
+                      key={i}
+                      className="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs"
+                    >
+                      <span className="text-zinc-400">{r.written}</span>{' '}
+                      <span className="text-zinc-600">→</span>{' '}
+                      <span className="font-mono font-bold text-emerald-300">{r.spoken}</span>
+                      <div className="mt-0.5 text-[11px] text-zinc-500">{r.note}</div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex items-center justify-between gap-2 rounded-2xl border border-zinc-800 bg-zinc-950 p-3">
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-amber-300">
+                      {activeClip.keyPhrase.en}
+                    </div>
+                    <div className="text-[11px] text-zinc-400">{activeClip.keyPhrase.ru}</div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={savedSet[activeClip.keyPhrase.en.toLowerCase()]}
+                    onClick={() => {
+                      const added = onSavePhrase({
+                        en: activeClip.keyPhrase.en,
+                        ru: activeClip.keyPhrase.ru,
+                        nuance: activeClip.keyPhrase.nuance,
+                        examples: [activeClip.text],
+                        category: activeClip.topic === 'studio' ? 'sound' : 'mentalist',
+                        source: 'Слепой слух',
+                      })
+                      setSavedSet((prev) => ({
+                        ...prev,
+                        [activeClip.keyPhrase.en.toLowerCase()]: true,
+                      }))
+                      onNotify(
+                        added ? 'success' : 'info',
+                        added ? 'Добавлено в FSRS' : 'Уже есть в FSRS',
+                      )
+                    }}
+                    className="shrink-0 rounded-xl bg-amber-500/20 px-2.5 py-1.5 text-[11px] font-bold text-amber-300 disabled:opacity-50"
+                  >
+                    {savedSet[activeClip.keyPhrase.en.toLowerCase()] ? '✓ FSRS' : '+ FSRS'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="flex shrink-0 gap-2">
+            {!listenRevealed ? (
+              <button
+                type="button"
+                onClick={() => setListenRevealed(true)}
+                className="h-12 flex-1 rounded-2xl bg-amber-500 text-sm font-bold text-zinc-950 active:scale-[0.99]"
+              >
+                Открыть расшифровку и редукции
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setListenIdx((i) => i + 1)
+                  setListenRevealed(false)
+                  onContentDrillCompleted()
+                }}
+                className="h-12 flex-1 rounded-2xl bg-amber-500 text-sm font-bold text-zinc-950 active:scale-[0.99]"
+              >
+                Следующая реплика →
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* SUB 3: CURATED IMMERSION WATCHLIST (YOUTUBE + SERIES + PODCASTS) */}
+      {subSection === 'watch' && (
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="no-scrollbar flex shrink-0 gap-1.5 overflow-x-auto border-b border-zinc-800/60 px-3.5 py-2.5">
+            {WATCH_FILTERS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setWatchFilter(f.id)}
+                className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold ${
+                  watchFilter === f.id
+                    ? 'bg-zinc-100 text-zinc-950'
+                    : 'bg-zinc-900 text-zinc-400 ring-1 ring-zinc-800'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex-1 space-y-2.5 overflow-y-auto px-3.5 py-3">
+            {filteredWatchlist.map((item) => (
+              <div
+                key={item.id}
+                className="rounded-2xl border border-zinc-800 bg-zinc-900 p-3.5"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="text-sm font-bold text-zinc-100">{item.title}</div>
+                    {item.creator && (
+                      <div className="text-[11px] text-zinc-500">{item.creator}</div>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1 font-mono text-[10px] font-bold">
+                    <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-300">
+                      {item.level}
+                    </span>
+                    <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-zinc-300">
+                      {item.accent}
+                    </span>
+                  </div>
+                </div>
+
+                <p className="mt-2 text-xs leading-relaxed text-zinc-300">{item.why}</p>
+                <div className="mt-2 rounded-xl bg-zinc-950/80 px-2.5 py-2 text-[11px] text-emerald-300/90">
+                  💡 {item.strategy}
+                </div>
+
+                <div className="mt-3 flex gap-2">
+                  <a
+                    href={item.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-zinc-800 py-2 text-xs font-semibold text-zinc-100 active:bg-zinc-700"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5 text-amber-400" />
+                    Открыть
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => onStartVoiceTopic(item.discussPrompt)}
+                    className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-amber-500/15 py-2 text-xs font-bold text-amber-300 ring-1 ring-amber-500/30 active:bg-amber-500/25"
+                  >
+                    <MessageSquare className="h-3.5 w-3.5" />
+                    Обсудить голосом
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   )
 }

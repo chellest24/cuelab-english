@@ -7,11 +7,12 @@ import type {
   IeltsDraftState,
   IeltsHistoryEntry,
   VocabCard,
+  VoiceCapsuleEntry,
   VoiceSessionsMap,
 } from '../types'
 
 const DB_NAME = 'cuelab_english_db'
-const DB_VERSION = 3
+const DB_VERSION = 4
 const STORE_KV = 'kv'
 
 const KEYS = {
@@ -20,12 +21,13 @@ const KEYS = {
   dailyStats: 'dailyStats',
   settings: 'settings',
   voiceSessions: 'voiceSessions',
+  voiceCapsules: 'voiceCapsules',
   ieltsHistory: 'ieltsHistory',
   ieltsDraft: 'ieltsDraft',
   starterSchemaVersion: 'starterSchemaVersion',
 } as const
 
-const CURRENT_STARTER_SCHEMA_VERSION = 2
+const CURRENT_STARTER_SCHEMA_VERSION = 3
 
 export const DEFAULT_SETTINGS: AppSettings = {
   apiKey: '',
@@ -58,6 +60,9 @@ export function createDefaultVoiceSessions(): VoiceSessionsMap {
     ],
     'sound-eng': [
       { id: 'se-init', role: 'interviewer', text: VOICE_STARTERS['sound-eng'][0], timestamp: now },
+    ],
+    debate: [
+      { id: 'db-init', role: 'interviewer', text: VOICE_STARTERS.debate[0], timestamp: now },
     ],
     'free-talk': [
       { id: 'ft-init', role: 'interviewer', text: VOICE_STARTERS['free-talk'][0], timestamp: now },
@@ -123,6 +128,7 @@ export async function loadAllData(
   dailyStats: DailyStats[]
   settings: AppSettings
   voiceSessions: VoiceSessionsMap
+  voiceCapsules: VoiceCapsuleEntry[]
   ieltsHistory: IeltsHistoryEntry[]
   ieltsDraft: IeltsDraftState
 }> {
@@ -132,11 +138,11 @@ export async function loadAllData(
   const dailyStats = (await idbGet<DailyStats[]>(KEYS.dailyStats)) ?? []
   const savedSettings = await idbGet<Partial<AppSettings>>(KEYS.settings)
   const savedVoice = await idbGet<Partial<VoiceSessionsMap>>(KEYS.voiceSessions)
+  const voiceCapsules = (await idbGet<VoiceCapsuleEntry[]>(KEYS.voiceCapsules)) ?? []
   const ieltsHistory = (await idbGet<IeltsHistoryEntry[]>(KEYS.ieltsHistory)) ?? []
   const savedDraft = await idbGet<Partial<IeltsDraftState>>(KEYS.ieltsDraft)
 
   const settings: AppSettings = { ...DEFAULT_SETTINGS, ...(savedSettings ?? {}) }
-  // Migrate legacy 'mixed' direction to 'cloze'
   if ((settings.reviewDirection as string) === 'mixed') {
     settings.reviewDirection = 'cloze'
   }
@@ -149,6 +155,7 @@ export async function loadAllData(
     'sound-eng': savedVoice?.['sound-eng']?.length
       ? savedVoice['sound-eng']
       : defaultVoice['sound-eng'],
+    debate: savedVoice?.debate?.length ? savedVoice.debate : defaultVoice.debate,
     'free-talk': savedVoice?.['free-talk']?.length
       ? savedVoice['free-talk']
       : defaultVoice['free-talk'],
@@ -206,9 +213,14 @@ export async function loadAllData(
     dailyStats,
     settings,
     voiceSessions,
+    voiceCapsules,
     ieltsHistory,
     ieltsDraft,
   }
+}
+
+export async function saveVoiceCapsules(capsules: VoiceCapsuleEntry[]): Promise<void> {
+  await idbSet(KEYS.voiceCapsules, capsules)
 }
 
 export async function saveCards(cards: VocabCard[]): Promise<void> {
