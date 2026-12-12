@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  ArrowLeft,
   Check,
   ChevronRight,
   ClipboardCheck,
@@ -47,6 +48,9 @@ import type {
 
 interface VoiceTabProps {
   routeSub?: string
+  allowedModes?: VoiceMode[]
+  hideModeBar?: boolean
+  onBack?: () => void
   sessions: VoiceSessionsMap
   cards: VocabCard[]
   settings: AppSettings
@@ -96,6 +100,9 @@ function pickPrompt(mode: VoiceMode, avoid?: string): string {
 
 export function VoiceTab({
   routeSub,
+  allowedModes,
+  hideModeBar,
+  onBack,
   sessions,
   cards,
   settings,
@@ -437,47 +444,61 @@ export function VoiceTab({
 
   const activeShadowCard = shadowPool[shadowIdx % Math.max(1, shadowPool.length)]
 
+  const visibleModes = allowedModes
+    ? MODE_META.filter((m) => (allowedModes as string[]).includes(m.id))
+    : MODE_META
+
   return (
     <div className="flex h-full flex-col">
-      {/* 5-mode scrollable bar + speed + fresh topic */}
-      <div className="shrink-0 border-b border-zinc-800/80 bg-zinc-950/90 px-3 py-2.5">
-        <div className="flex items-center gap-1.5">
-          <div className="no-scrollbar flex flex-1 gap-1.5 overflow-x-auto">
-            {MODE_META.map((m) => {
-              const active = subView === m.id
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => switchSub(m.id)}
-                  className={`shrink-0 rounded-xl px-2.5 py-1.5 text-left transition active:scale-[0.98] ${
-                    active
-                      ? 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/50'
-                      : 'bg-zinc-900 text-zinc-400 active:bg-zinc-800'
-                  }`}
-                >
-                  <div className="text-[11px] font-bold whitespace-nowrap">{m.label}</div>
-                  <div className="text-[9px] whitespace-nowrap opacity-75">{m.sub}</div>
-                </button>
-              )
-            })}
-          </div>
-          <button
-            type="button"
-            onClick={cycleSpeed}
-            title="Скорость речи"
-            className="flex h-10 w-9 shrink-0 items-center justify-center rounded-xl bg-zinc-900 font-mono text-[10px] font-bold text-zinc-300 ring-1 ring-zinc-800 active:bg-zinc-800"
-          >
-            {settings.ttsSpeed}x
-          </button>
-          {subView !== 'shadow' && (
-            <>
+      {!hideModeBar && (
+        <div className="shrink-0 border-b border-zinc-800/80 bg-zinc-950/90 px-3 py-2.5">
+          <div className="flex items-center gap-1.5">
+            {onBack && (
               <button
                 type="button"
-                disabled={generatingTopic}
-                onClick={() => void handleGenerateAiTopic()}
-                title="Свежая тема от ИИ (бесконечно)"
-                className="flex h-10 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/30 active:bg-amber-500/25"
+                onClick={onBack}
+                className="flex h-10 shrink-0 items-center gap-1 rounded-xl bg-zinc-900 px-2.5 text-xs font-semibold text-zinc-200 ring-1 ring-zinc-800 active:bg-zinc-800"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                Режимы
+              </button>
+            )}
+            <div className="no-scrollbar flex flex-1 gap-1.5 overflow-x-auto">
+              {visibleModes.map((m) => {
+                const active = subView === m.id
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => switchSub(m.id)}
+                    className={`flex-1 shrink-0 rounded-xl px-2.5 py-1.5 text-left transition active:scale-[0.98] ${
+                      active
+                        ? 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/50'
+                        : 'bg-zinc-900 text-zinc-400 active:bg-zinc-800'
+                    }`}
+                  >
+                    <div className="text-[11px] font-bold whitespace-nowrap">{m.label}</div>
+                    <div className="text-[9px] whitespace-nowrap opacity-75">{m.sub}</div>
+                  </button>
+                )
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={cycleSpeed}
+              title="Скорость речи"
+              className="flex h-10 w-9 shrink-0 items-center justify-center rounded-xl bg-zinc-900 font-mono text-[10px] font-bold text-zinc-300 ring-1 ring-zinc-800 active:bg-zinc-800"
+            >
+              {settings.ttsSpeed}x
+            </button>
+            {subView !== 'shadow' && (
+              <>
+                <button
+                  type="button"
+                  disabled={generatingTopic}
+                  onClick={() => void handleGenerateAiTopic()}
+                  title="Свежая тема от ИИ (бесконечно)"
+                  className="flex h-10 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/30 active:bg-amber-500/25"
               >
                 {generatingTopic ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -493,10 +514,11 @@ export function VoiceTab({
               >
                 <RefreshCw className="h-4 w-4" />
               </button>
-            </>
-          )}
+              </>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* A/B SHADOWING STUDIO MODE */}
       {subView === 'shadow' ? (

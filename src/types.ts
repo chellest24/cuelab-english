@@ -29,7 +29,40 @@ export interface VocabCard {
   source?: string
   createdAt: number
   deletedAt?: number
+  /** Visual 0..4 mastery stage synced with game wins/losses */
+  stage?: number
   fsrs: SerializedFsrsCard
+}
+
+export interface GrammarRuleBlock {
+  heading: string
+  badge: string
+  points: string[]
+}
+
+export interface GrammarQuestion {
+  id: string
+  prompt: string
+  ruHint?: string
+  options: string[]
+  correctIdx: number
+  explanation: string
+  tag: string
+}
+
+export interface GrammarTopic {
+  id: string
+  title: string
+  subtitle: string
+  level: string
+  source: 'starter' | 'teacher'
+  createdAt: number
+  rules: GrammarRuleBlock[]
+  questions: GrammarQuestion[]
+  correctIds: string[]
+  wrongIds: string[]
+  lastPracticedAt?: number
+  nextReviewAt?: number
 }
 
 export type VoiceMode = 'saint-louis' | 'sound-eng' | 'debate' | 'free-talk'
@@ -65,7 +98,7 @@ export interface VoiceMessage {
 
 export interface VoiceSessionDebrief {
   verdict: string
-  readinessScore: number // 0-100
+  readinessScore: number
   strengths: string[]
   blockers: string[]
   topPhrases: PhraseUpgrade[]
@@ -142,6 +175,7 @@ export interface DailyStats {
   date: string
   reviews: number
   newLearned: number
+  grammarAnswered: number
   voiceTurns: number
   ieltsDrills: number
   contentDrills: number
@@ -149,6 +183,7 @@ export interface DailyStats {
 
 export interface AppSettings {
   apiKey: string
+  supadataKey: string
   model: 'gpt-4o-mini' | 'gpt-4o'
   ttsVoice: 'onyx' | 'alloy' | 'nova' | 'echo'
   ttsSpeed: 0.85 | 1 | 1.15
@@ -162,13 +197,14 @@ export interface AppBackup {
   version: number
   exportedAt: string
   cards: VocabCard[]
+  grammarTopics?: GrammarTopic[]
   contentPacks: ContentPack[]
   dailyStats: DailyStats[]
   ieltsHistory: IeltsHistoryEntry[]
-  settings: Omit<AppSettings, 'apiKey'>
+  settings: Omit<AppSettings, 'apiKey' | 'supadataKey'>
 }
 
-export type MainTab = 'today' | 'voice' | 'vocab' | 'ielts' | 'content'
+export type MainTab = 'plan' | 'learn' | 'voice'
 
 export interface AppRoute {
   tab: MainTab

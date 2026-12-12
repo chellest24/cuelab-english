@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Award, BookOpen, Film, LayoutDashboard, Mic, Settings } from 'lucide-react'
-import { ContentTab } from './components/ContentTab'
-import { IeltsTab } from './components/IeltsTab'
+import { BookOpen, CheckSquare, Mic, Settings } from 'lucide-react'
+import { LearnHub } from './components/LearnHub'
 import { SettingsModal } from './components/SettingsModal'
 import { ToastBanner, type ToastItem } from './components/Toast'
 import { TodayTab } from './components/TodayTab'
-import { VocabTab } from './components/VocabTab'
-import { VoiceTab } from './components/VoiceTab'
+import { VoiceHub } from './components/VoiceHub'
+import { buildStarterGrammarTopics } from './data/grammarTopics'
 import { buildStarterDeck } from './data/starterDeck'
 import { buildStarterContentPacks } from './data/starterPacks'
 import { normalizePhraseKey } from './lib/diagnostics'
@@ -20,6 +19,7 @@ import {
   saveCards,
   saveContentPacks,
   saveDailyStats,
+  saveGrammarTopics,
   saveIeltsDraft,
   saveIeltsHistory,
   saveSettings,
@@ -32,6 +32,7 @@ import type {
   AppSettings,
   ContentPack,
   DailyStats,
+  GrammarTopic,
   IeltsDraftState,
   IeltsHistoryEntry,
   MainTab,
@@ -42,10 +43,11 @@ import type {
 } from './types'
 
 export default function App() {
-  const { route, navigate, goBack } = useHashRoute()
+  const { route, navigate } = useHashRoute()
 
   const [loaded, setLoaded] = useState(false)
   const [cards, setCards] = useState<VocabCard[]>([])
+  const [grammarTopics, setGrammarTopics] = useState<GrammarTopic[]>([])
   const [contentPacks, setContentPacks] = useState<ContentPack[]>([])
   const [dailyStats, setDailyStats] = useState<DailyStats[]>([])
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS)
@@ -66,8 +68,13 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    void loadAllData(buildStarterDeck(), buildStarterContentPacks()).then((data) => {
+    void loadAllData(
+      buildStarterDeck(),
+      buildStarterContentPacks(),
+      buildStarterGrammarTopics(),
+    ).then((data) => {
       setCards(data.cards)
+      setGrammarTopics(data.grammarTopics)
       setContentPacks(data.contentPacks)
       setDailyStats(data.dailyStats)
       setSettings(data.settings)
@@ -82,6 +89,11 @@ export default function App() {
   const updateCards = (next: VocabCard[]) => {
     setCards(next)
     void saveCards(next)
+  }
+
+  const updateGrammarTopics = (next: GrammarTopic[]) => {
+    setGrammarTopics(next)
+    void saveGrammarTopics(next)
   }
 
   const updatePacks = (next: ContentPack[]) => {
@@ -137,6 +149,7 @@ export default function App() {
       date: key,
       reviews: 0,
       newLearned: 0,
+      grammarAnswered: 0,
       voiceTurns: 0,
       ieltsDrills: 0,
       contentDrills: 0,
@@ -145,6 +158,7 @@ export default function App() {
       ...base,
       reviews: base.reviews + (fields.reviews ?? 0),
       newLearned: base.newLearned + (fields.newLearned ?? 0),
+      grammarAnswered: (base.grammarAnswered ?? 0) + (fields.grammarAnswered ?? 0),
       voiceTurns: base.voiceTurns + (fields.voiceTurns ?? 0),
       ieltsDrills: base.ieltsDrills + (fields.ieltsDrills ?? 0),
       contentDrills: base.contentDrills + (fields.contentDrills ?? 0),
@@ -178,6 +192,7 @@ export default function App() {
       category: phrase.category,
       source: phrase.source,
       createdAt: Date.now(),
+      stage: 0,
       fsrs: createInitialFsrsState(),
     }
     updateCards([newCard, ...cards])
@@ -186,6 +201,7 @@ export default function App() {
 
   const handleRestoreBackup = (backup: AppBackup) => {
     updateCards(backup.cards)
+    if (Array.isArray(backup.grammarTopics)) updateGrammarTopics(backup.grammarTopics)
     if (Array.isArray(backup.contentPacks)) updatePacks(backup.contentPacks)
     if (Array.isArray(backup.dailyStats)) {
       setDailyStats(backup.dailyStats)
@@ -196,7 +212,12 @@ export default function App() {
       void saveIeltsHistory(backup.ieltsHistory)
     }
     if (backup.settings) {
-      updateSettings({ ...settings, ...backup.settings, apiKey: settings.apiKey })
+      updateSettings({
+        ...settings,
+        ...backup.settings,
+        apiKey: settings.apiKey,
+        supadataKey: settings.supadataKey,
+      })
     }
     notify('success', 'Бэкап восстановлен')
   }
@@ -208,6 +229,7 @@ export default function App() {
         date: key,
         reviews: 0,
         newLearned: 0,
+        grammarAnswered: 0,
         voiceTurns: 0,
         ieltsDrills: 0,
         contentDrills: 0,
@@ -229,31 +251,29 @@ export default function App() {
   if (!loaded) {
     return (
       <div className="flex h-full items-center justify-center bg-zinc-950 font-mono text-xs text-zinc-500">
-        CueLab Studio...
+        CueLab...
       </div>
     )
   }
 
   const navItems: Array<{ id: MainTab; label: string; Icon: typeof Mic; badge: number }> = [
-    { id: 'today', label: 'Сегодня', Icon: LayoutDashboard, badge: 0 },
+    { id: 'plan', label: 'План', Icon: CheckSquare, badge: 0 },
+    { id: 'learn', label: 'Учить', Icon: BookOpen, badge: dailyQueueCount },
     { id: 'voice', label: 'Голос', Icon: Mic, badge: 0 },
-    { id: 'vocab', label: 'Слова', Icon: BookOpen, badge: dailyQueueCount },
-    { id: 'ielts', label: 'IELTS', Icon: Award, badge: 0 },
-    { id: 'content', label: 'Контент', Icon: Film, badge: 0 },
   ]
 
   return (
     <div className="mx-auto flex h-dvh max-w-xl flex-col bg-zinc-950 text-zinc-100">
       <ToastBanner toast={toast} />
 
-      {/* Compact pro-audio header */}
+      {/* Clean minimal header */}
       <header className="safe-top flex shrink-0 items-center justify-between border-b border-zinc-800/80 bg-zinc-950/95 px-3.5 pb-2.5 backdrop-blur">
         <button
           type="button"
-          onClick={() => navigate({ tab: 'today' })}
+          onClick={() => navigate({ tab: 'plan' })}
           className="flex items-center gap-2.5 text-left"
         >
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-500 font-mono text-sm font-black text-zinc-950 shadow-sm shadow-amber-500/20">
+          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-500 font-mono text-sm font-black text-zinc-950">
             CL
           </div>
           <div>
@@ -266,7 +286,7 @@ export default function App() {
               )}
             </div>
             <div className="font-mono text-[10px] text-zinc-500">
-              {todayStat.voiceTurns} голос · {todayStat.reviews} FSRS · {todayStat.ieltsDrills} IELTS
+              {todayStat.reviews} слов · {todayStat.grammarAnswered ?? 0} грамм · {todayStat.voiceTurns} голос
             </div>
           </div>
         </button>
@@ -295,10 +315,10 @@ export default function App() {
 
       {/* Active route view */}
       <main className="min-h-0 flex-1 overflow-hidden">
-        {route.tab === 'today' && (
+        {route.tab === 'plan' && (
           <TodayTab
             cards={cards}
-            contentPacks={contentPacks}
+            grammarTopics={grammarTopics}
             dailyStats={dailyStats}
             ieltsHistory={ieltsHistory}
             voiceCapsules={voiceCapsules}
@@ -309,64 +329,47 @@ export default function App() {
             onNotify={notify}
           />
         )}
-        {route.tab === 'voice' && (
-          <VoiceTab
+        {route.tab === 'learn' && (
+          <LearnHub
             routeSub={route.sub}
-            sessions={voiceSessions}
-            cards={cards}
-            settings={settings}
-            onUpdateSessions={updateVoiceSessions}
-            onUpdateSettings={updateSettings}
-            onNavigate={navigate}
-            onSavePhrase={handleSavePhrase}
-            onVoiceTurnCompleted={() => bumpTodayStat({ voiceTurns: 1 })}
-            onOpenSettings={() => setShowSettings(true)}
-            onNotify={notify}
-          />
-        )}
-        {route.tab === 'vocab' && (
-          <VocabTab
-            routeSub={route.sub}
+            routeParam={route.param}
             cards={cards}
             newLearnedToday={todayStat.newLearned}
+            grammarTopics={grammarTopics}
+            contentPacks={contentPacks}
             settings={settings}
             onUpdateCards={updateCards}
-            onUpdateSettings={updateSettings}
+            onUpdateGrammarTopics={updateGrammarTopics}
+            onUpdatePacks={updatePacks}
             onNavigate={navigate}
             onReviewCompleted={(wasNew) =>
               bumpTodayStat({ reviews: 1, newLearned: wasNew ? 1 : 0 })
             }
-            onOpenSettings={() => setShowSettings(true)}
-            onNotify={notify}
-          />
-        )}
-        {route.tab === 'ielts' && (
-          <IeltsTab
-            routeSub={route.sub}
-            draft={ieltsDraft}
-            history={ieltsHistory}
-            settings={settings}
-            onUpdateDraft={updateIeltsDraft}
-            onRecordHistory={recordIeltsHistory}
-            onNavigate={navigate}
-            onSavePhrase={handleSavePhrase}
-            onIeltsCompleted={() => bumpTodayStat({ ieltsDrills: 1 })}
-            onOpenSettings={() => setShowSettings(true)}
-            onNotify={notify}
-          />
-        )}
-        {route.tab === 'content' && (
-          <ContentTab
-            routeSub={route.sub}
-            routeParam={route.param}
-            packs={contentPacks}
-            settings={settings}
-            onUpdatePacks={updatePacks}
-            onUpdateSettings={updateSettings}
-            onNavigate={navigate}
-            onGoBack={goBack}
+            onGrammarAnswered={() => bumpTodayStat({ grammarAnswered: 1 })}
+            onContentDrillCompleted={() => bumpTodayStat({ contentDrills: 1 })}
             onStartVoiceTopic={handleStartVoiceTopic}
             onSavePhrase={handleSavePhrase}
+            onOpenSettings={() => setShowSettings(true)}
+            onNotify={notify}
+          />
+        )}
+        {route.tab === 'voice' && (
+          <VoiceHub
+            routeSub={route.sub}
+            routeParam={route.param}
+            sessions={voiceSessions}
+            cards={cards}
+            ieltsDraft={ieltsDraft}
+            ieltsHistory={ieltsHistory}
+            settings={settings}
+            onUpdateSessions={updateVoiceSessions}
+            onUpdateSettings={updateSettings}
+            onUpdateIeltsDraft={updateIeltsDraft}
+            onRecordIeltsHistory={recordIeltsHistory}
+            onNavigate={navigate}
+            onSavePhrase={handleSavePhrase}
+            onVoiceTurnCompleted={() => bumpTodayStat({ voiceTurns: 1 })}
+            onIeltsCompleted={() => bumpTodayStat({ ieltsDrills: 1 })}
             onContentDrillCompleted={() => bumpTodayStat({ contentDrills: 1 })}
             onOpenSettings={() => setShowSettings(true)}
             onNotify={notify}
@@ -374,9 +377,9 @@ export default function App() {
         )}
       </main>
 
-      {/* Bottom 5-tab iPhone navigation */}
-      <nav className="safe-bottom shrink-0 border-t border-zinc-800/90 bg-zinc-950/95 px-1.5 pt-1.5 backdrop-blur">
-        <div className="grid grid-cols-5 gap-0.5">
+      {/* Ultra-simple 3-tab bottom bar */}
+      <nav className="safe-bottom shrink-0 border-t border-zinc-800/90 bg-zinc-950/95 px-3 pt-1.5 backdrop-blur">
+        <div className="grid grid-cols-3 gap-2">
           {navItems.map(({ id, label, Icon, badge }) => {
             const active = route.tab === id
             return (
@@ -384,8 +387,8 @@ export default function App() {
                 key={id}
                 type="button"
                 onClick={() => navigate({ tab: id })}
-                className={`relative flex flex-col items-center justify-center rounded-2xl py-1.5 transition active:scale-95 ${
-                  active ? 'bg-amber-500/12 text-amber-400' : 'text-zinc-500 active:text-zinc-300'
+                className={`relative flex flex-col items-center justify-center rounded-2xl py-2 transition active:scale-95 ${
+                  active ? 'bg-amber-500/15 text-amber-400' : 'text-zinc-500 active:text-zinc-300'
                 }`}
               >
                 <div className="relative">
@@ -396,7 +399,7 @@ export default function App() {
                     </span>
                   )}
                 </div>
-                <span className="mt-0.5 text-[10px] font-semibold">{label}</span>
+                <span className="mt-0.5 text-[11px] font-bold">{label}</span>
               </button>
             )
           })}
@@ -407,6 +410,7 @@ export default function App() {
         <SettingsModal
           settings={settings}
           cards={cards}
+          grammarTopics={grammarTopics}
           contentPacks={contentPacks}
           dailyStats={dailyStats}
           ieltsHistory={ieltsHistory}

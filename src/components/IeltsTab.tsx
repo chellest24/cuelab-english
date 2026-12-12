@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
+  ArrowLeft,
   BookOpenCheck,
   Check,
   Clock,
@@ -45,6 +46,7 @@ import type {
 
 interface IeltsTabProps {
   routeSub?: string
+  onBack?: () => void
   draft: IeltsDraftState
   history: IeltsHistoryEntry[]
   settings: AppSettings
@@ -174,6 +176,7 @@ const PART2_BEATS = [
 
 export function IeltsTab({
   routeSub,
+  onBack,
   draft,
   history,
   settings,
@@ -439,12 +442,22 @@ export function IeltsTab({
 
   return (
     <div className="flex h-full flex-col">
-      {/* Top 3-way switch */}
-      <div className="shrink-0 border-b border-zinc-800/80 bg-zinc-950/90 px-3 py-2.5">
-        <div className="grid grid-cols-3 gap-1 rounded-xl bg-zinc-900 p-1">
+      {/* Top back + 3-way switch */}
+      <div className="flex shrink-0 items-center gap-2 border-b border-zinc-800/80 bg-zinc-950/90 px-3 py-2.5">
+        {onBack && (
           <button
             type="button"
-            onClick={() => onNavigate({ tab: 'ielts', sub: 'speaking' })}
+            onClick={onBack}
+            className="flex shrink-0 items-center gap-1 rounded-xl bg-zinc-900 px-2.5 py-2 text-xs font-semibold text-zinc-200 ring-1 ring-zinc-800 active:bg-zinc-800"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Режимы
+          </button>
+        )}
+        <div className="grid flex-1 grid-cols-3 gap-1 rounded-xl bg-zinc-900 p-1">
+          <button
+            type="button"
+            onClick={() => onNavigate({ tab: 'voice', sub: 'ielts', param: 'speaking' })}
             className={`rounded-lg py-1.5 text-xs font-bold transition ${
               section === 'speaking' ? 'bg-amber-500 text-zinc-950' : 'text-zinc-400'
             }`}
@@ -453,7 +466,7 @@ export function IeltsTab({
           </button>
           <button
             type="button"
-            onClick={() => onNavigate({ tab: 'ielts', sub: 'writing' })}
+            onClick={() => onNavigate({ tab: 'voice', sub: 'ielts', param: 'writing' })}
             className={`rounded-lg py-1.5 text-xs font-bold transition ${
               section === 'writing' ? 'bg-amber-500 text-zinc-950' : 'text-zinc-400'
             }`}
@@ -462,7 +475,7 @@ export function IeltsTab({
           </button>
           <button
             type="button"
-            onClick={() => onNavigate({ tab: 'ielts', sub: 'history' })}
+            onClick={() => onNavigate({ tab: 'voice', sub: 'ielts', param: 'history' })}
             className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-xs font-bold transition ${
               section === 'history' ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400'
             }`}

@@ -1,5 +1,7 @@
 import type {
   ExtractedPhrase,
+  GrammarQuestion,
+  GrammarRuleBlock,
   IeltsSpeakingEvaluation,
   IeltsWritingEvaluation,
   PhraseRegister,
@@ -443,6 +445,150 @@ Return STRICT JSON:
     system,
     `Source title: ${title}\n\nText:\n${cleanedText}`,
     0.35,
+  )
+  return Array.isArray(data.phrases) ? data.phrases : []
+}
+
+/**
+ * Generates an interactive grammar cheat-sheet + 10 discrimination exercises for ANY topic from a teacher.
+ */
+export async function generateGrammarTopicWithAi(
+  apiKey: string,
+  model: string,
+  topicTitle: string,
+  teacherNotes: string,
+): Promise<{
+  title: string
+  subtitle: string
+  level: string
+  rules: GrammarRuleBlock[]
+  questions: GrammarQuestion[]
+}> {
+  const system = `You are a sharp, no-BS English grammar teacher building an interactive phone trainer for a Russian-speaking sound engineer (B1 → B2, preparing for IELTS & Saint Louis Rome).
+Create a clear 60-second Russian cheat-sheet (2-4 compact rule blocks) AND 10 practical multiple-choice discrimination questions (3 options each) focusing on real traps Russian speakers make.
+Use relatable sentences (music studio, cars, travel, Rome, TV series, work).
+Return STRICT JSON:
+{
+  "title": "Clean topic title",
+  "subtitle": "1 crisp Russian sentence describing what this trains",
+  "level": "B1→B2",
+  "rules": [
+    { "heading": "Rule section title in Russian", "badge": "short tag", "points": ["concise rule bullet with English example"] }
+  ],
+  "questions": [
+    {
+      "id": "q1",
+      "prompt": "English sentence with ________ blank",
+      "ruHint": "concise Russian translation",
+      "options": ["opt1", "opt2", "opt3"],
+      "correctIdx": 0,
+      "explanation": "1 crisp Russian sentence explaining WHY this option is right",
+      "tag": "short rule tag"
+    }
+  ]
+}`
+
+  const user = `Topic from teacher: ${topicTitle}\n${teacherNotes.trim() ? `\nTeacher notes / examples:\n${teacherNotes.trim()}` : ''}`
+  return callJsonChat(apiKey, model, system, user, 0.35)
+}
+
+/**
+ * Resolves a YouTube URL title via CORS-friendly noembed, and optionally pulls exact captions via Supadata BYOK.
+ * If no Supadata key or YouTube blocks direct fetch, honestly reports why and offers AI topic-based prep or transcript paste.
+ */
+export async function resolveVideoUrl(
+  rawUrl: string,
+  supadataKey?: string,
+): Promise<{
+  title: string
+  transcript: string | null
+  notice?: string
+}> {
+  const url = rawUrl.trim()
+  let title = url
+
+  // 1. Fetch clean video title via noembed (supports CORS *)
+  try {
+    const metaRes = await fetch(`https://noembed.com/embed?url=${encodeURIComponent(url)}`)
+    if (metaRes.ok) {
+      const meta = (await metaRes.json()) as { title?: string; author_name?: string }
+      if (meta.title) {
+        title = meta.author_name ? `${meta.title} (${meta.author_name})` : meta.title
+      }
+    }
+  } catch {
+    // ignore metadata failure
+  }
+
+  // 2. If user provided optional free Supadata key, pull exact real transcript
+  if (supadataKey && supadataKey.trim()) {
+    try {
+      const res = await fetch(
+        `https://api.supadata.ai/v1/transcript?url=${encodeURIComponent(url)}&text=true`,
+        {
+          headers: { 'x-api-key': supadataKey.trim() },
+        },
+      )
+      if (res.ok) {
+        const data = (await res.json()) as { content?: string | Array<{ text?: string }> }
+        const text =
+          typeof data.content === 'string'
+            ? data.content
+            : Array.isArray(data.content)
+              ? data.content.map((c) => c.text ?? '').join('\n')
+              : ''
+        if (text.trim().length > 40) {
+          return { title, transcript: text.trim() }
+        }
+      }
+      return {
+        title,
+        transcript: null,
+        notice: `Supadata вернул HTTP ${res.status} — вставь текст расшифровки из YouTube или разбери видео по названию/теме.`,
+      }
+    } catch {
+      return {
+        title,
+        transcript: null,
+        notice:
+          'Браузер заблокировал прямой CORS-запрос к Supadata. Можно скопировать текст через «Показать расшифровку» в YouTube или разобрать видео по названию.',
+      }
+    }
+  }
+
+  return {
+    title,
+    transcript: null,
+    notice:
+      'YouTube не отдаёт субтитры напрямую в браузер (CORS). Выбери: 1) Разобрать по названию/теме этого видео, 2) Вставить текст из кнопки «Показать расшифровку» в YouTube, или 3) Добавить бесплатный ключ Supadata в Настройках.',
+  }
+}
+
+export async function generatePrepPackByTitle(
+  apiKey: string,
+  model: string,
+  titleOrEpisode: string,
+): Promise<ExtractedPhrase[]> {
+  const system = `You are an SLA coach creating a practical B1→B2 pre-watch vocabulary pack based on a TV show episode or YouTube video title/topic.
+Be honest: generate 14 high-frequency, realistic conversational idioms, phrasal verbs, and domain terms that actually appear in this show/channel/topic (e.g. The Mentalist investigative banter, car review terminology, or audio mixing talk).
+Return STRICT JSON:
+{
+  "phrases": [
+    {
+      "en": "expression or phrasal verb",
+      "ru": "natural Russian translation",
+      "nuance": "1 short Russian sentence",
+      "quote": "realistic example line in the exact style of this show/video",
+      "level": "B1" | "B2" | "C1"
+    }
+  ]
+}`
+  const data = await callJsonChat<{ phrases: ExtractedPhrase[] }>(
+    apiKey,
+    model,
+    system,
+    `Video / Episode title: ${titleOrEpisode}`,
+    0.45,
   )
   return Array.isArray(data.phrases) ? data.phrases : []
 }

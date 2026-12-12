@@ -4,6 +4,7 @@ import type {
   AppSettings,
   ContentPack,
   DailyStats,
+  GrammarTopic,
   IeltsDraftState,
   IeltsHistoryEntry,
   VocabCard,
@@ -12,11 +13,12 @@ import type {
 } from '../types'
 
 const DB_NAME = 'cuelab_english_db'
-const DB_VERSION = 4
+const DB_VERSION = 5
 const STORE_KV = 'kv'
 
 const KEYS = {
   cards: 'cards',
+  grammarTopics: 'grammarTopics',
   contentPacks: 'contentPacks',
   dailyStats: 'dailyStats',
   settings: 'settings',
@@ -27,16 +29,17 @@ const KEYS = {
   starterSchemaVersion: 'starterSchemaVersion',
 } as const
 
-const CURRENT_STARTER_SCHEMA_VERSION = 3
+const CURRENT_STARTER_SCHEMA_VERSION = 4
 
 export const DEFAULT_SETTINGS: AppSettings = {
   apiKey: '',
+  supadataKey: '',
   model: 'gpt-4o-mini',
   ttsVoice: 'onyx',
   ttsSpeed: 1,
   autoSpeak: true,
   reviewDirection: 'ru-en',
-  dailyNewLimit: 12,
+  dailyNewLimit: 10,
   deadlineDate: '2027-02-01',
 }
 
@@ -122,8 +125,10 @@ async function idbSet<T>(key: string, value: T): Promise<void> {
 export async function loadAllData(
   starterCards: VocabCard[],
   starterPacks: ContentPack[],
+  starterGrammar: GrammarTopic[],
 ): Promise<{
   cards: VocabCard[]
+  grammarTopics: GrammarTopic[]
   contentPacks: ContentPack[]
   dailyStats: DailyStats[]
   settings: AppSettings
@@ -134,6 +139,7 @@ export async function loadAllData(
 }> {
   const schemaVersion = (await idbGet<number>(KEYS.starterSchemaVersion)) ?? 0
   const savedCards = await idbGet<VocabCard[]>(KEYS.cards)
+  let grammarTopics = (await idbGet<GrammarTopic[]>(KEYS.grammarTopics)) ?? []
   let contentPacks = (await idbGet<ContentPack[]>(KEYS.contentPacks)) ?? []
   const dailyStats = (await idbGet<DailyStats[]>(KEYS.dailyStats)) ?? []
   const savedSettings = await idbGet<Partial<AppSettings>>(KEYS.settings)
@@ -196,19 +202,26 @@ export async function loadAllData(
     await idbSet(KEYS.cards, cards)
   }
 
-  // Non-destructively ensure starter content packs are seeded on upgrade
-  if (schemaVersion < CURRENT_STARTER_SCHEMA_VERSION) {
+  // Non-destructively ensure starter content packs & grammar topics are seeded
+  if (schemaVersion < CURRENT_STARTER_SCHEMA_VERSION || grammarTopics.length === 0) {
     const existingPackIds = new Set(contentPacks.map((p) => p.id))
     const newPacks = starterPacks.filter((p) => !existingPackIds.has(p.id))
     if (newPacks.length > 0) {
       contentPacks = [...contentPacks, ...newPacks]
       await idbSet(KEYS.contentPacks, contentPacks)
     }
+    const existingGramIds = new Set(grammarTopics.map((g) => g.id))
+    const newGram = starterGrammar.filter((g) => !existingGramIds.has(g.id))
+    if (newGram.length > 0) {
+      grammarTopics = [...newGram, ...grammarTopics]
+      await idbSet(KEYS.grammarTopics, grammarTopics)
+    }
     await idbSet(KEYS.starterSchemaVersion, CURRENT_STARTER_SCHEMA_VERSION)
   }
 
   return {
     cards,
+    grammarTopics,
     contentPacks,
     dailyStats,
     settings,
@@ -217,6 +230,10 @@ export async function loadAllData(
     ieltsHistory,
     ieltsDraft,
   }
+}
+
+export async function saveGrammarTopics(topics: GrammarTopic[]): Promise<void> {
+  await idbSet(KEYS.grammarTopics, topics)
 }
 
 export async function saveVoiceCapsules(capsules: VoiceCapsuleEntry[]): Promise<void> {

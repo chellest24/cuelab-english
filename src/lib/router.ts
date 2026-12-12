@@ -1,14 +1,24 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { AppRoute, MainTab } from '../types'
 
-const VALID_TABS: ReadonlySet<string> = new Set(['today', 'voice', 'vocab', 'ielts', 'content'])
+const VALID_TABS: ReadonlySet<string> = new Set(['plan', 'learn', 'voice'])
 
 export function parseHashRoute(hash: string): AppRoute {
   const cleaned = hash.replace(/^#\/?/, '').trim()
-  if (!cleaned) return { tab: 'today' }
+  if (!cleaned) return { tab: 'plan' }
   const parts = cleaned.split('/').map((p) => decodeURIComponent(p))
-  const tabCandidate = parts[0]
-  const tab: MainTab = VALID_TABS.has(tabCandidate) ? (tabCandidate as MainTab) : 'today'
+  const first = parts[0]
+
+  // Legacy route compatibility so old bookmarks keep working seamlessly
+  if (first === 'today') return { tab: 'plan' }
+  if (first === 'vocab') return { tab: 'learn', sub: 'words', param: parts[1] }
+  if (first === 'content') {
+    if (parts[1] === 'listen') return { tab: 'voice', sub: 'listen' }
+    return { tab: 'learn', sub: 'video', param: parts[2] || parts[1] }
+  }
+  if (first === 'ielts') return { tab: 'voice', sub: 'ielts', param: parts[1] }
+
+  const tab: MainTab = VALID_TABS.has(first) ? (first as MainTab) : 'plan'
   return {
     tab,
     sub: parts[1] || undefined,
@@ -32,7 +42,7 @@ export function useHashRoute(): {
 
   useEffect(() => {
     if (!window.location.hash) {
-      window.history.replaceState(null, '', buildHashRoute({ tab: 'today' }))
+      window.history.replaceState(null, '', buildHashRoute({ tab: 'plan' }))
     }
     const onHashChange = () => {
       setRoute(parseHashRoute(window.location.hash))

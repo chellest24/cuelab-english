@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { Check, Download, KeyRound, Loader2, Upload, X } from 'lucide-react'
+import { Check, Download, KeyRound, Link2, Loader2, Upload, X } from 'lucide-react'
 import { testOpenAiKey } from '../lib/openai'
 import type {
   AppBackup,
   AppSettings,
   ContentPack,
   DailyStats,
+  GrammarTopic,
   IeltsHistoryEntry,
   VocabCard,
 } from '../types'
@@ -13,6 +14,7 @@ import type {
 interface SettingsModalProps {
   settings: AppSettings
   cards: VocabCard[]
+  grammarTopics: GrammarTopic[]
   contentPacks: ContentPack[]
   dailyStats: DailyStats[]
   ieltsHistory: IeltsHistoryEntry[]
@@ -24,6 +26,7 @@ interface SettingsModalProps {
 export function SettingsModal({
   settings,
   cards,
+  grammarTopics,
   contentPacks,
   dailyStats,
   ieltsHistory,
@@ -54,11 +57,12 @@ export function SettingsModal({
   }
 
   const handleExportBackup = () => {
-    const { apiKey: _omit, ...safeSettings } = draft
+    const { apiKey: _omit1, supadataKey: _omit2, ...safeSettings } = draft
     const payload: AppBackup = {
-      version: 2,
+      version: 3,
       exportedAt: new Date().toISOString(),
       cards,
+      grammarTopics,
       contentPacks,
       dailyStats,
       ieltsHistory,
@@ -71,7 +75,7 @@ export function SettingsModal({
     a.download = `cuelab-backup-${new Date().toISOString().slice(0, 10)}.json`
     a.click()
     URL.revokeObjectURL(url)
-    setBackupMsg('Бэкап скачан (API-ключ в файл не включается).')
+    setBackupMsg('Бэкап скачан (API-ключи в файл не включаются).')
   }
 
   const handleImportBackup = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -112,7 +116,7 @@ export function SettingsModal({
               Твой OpenAI API-ключ (BYOK)
             </div>
             <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
-              Хранится только в памяти этого iPhone/браузера и отправляется напрямую в OpenAI.
+              Хранится только на этом устройстве и отправляется напрямую в OpenAI.
             </p>
             <input
               type="password"
@@ -141,6 +145,26 @@ export function SettingsModal({
                 {testResult.msg}
               </div>
             )}
+          </div>
+
+          {/* Optional Supadata Key for YouTube URL captions */}
+          <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-3.5">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-violet-300">
+              <Link2 className="h-4 w-4" />
+              Supadata API-ключ (необязательно, для субтитров YouTube)
+            </div>
+            <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
+              YouTube блокирует прямое чтение субтитров из браузера (CORS). Бесплатный ключ{' '}
+              <span className="text-zinc-200">supadata.ai</span> (100 видео/мес) позволяет тянуть
+              точные субтитры по ссылке. Без него всё равно работает разбор по теме и вставка текста.
+            </p>
+            <input
+              type="password"
+              value={draft.supadataKey}
+              onChange={(e) => setDraft({ ...draft, supadataKey: e.target.value })}
+              placeholder="sd_... (можно оставить пустым)"
+              className="mt-2.5 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2.5 font-mono text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-violet-500 focus:outline-none"
+            />
           </div>
 
           {/* Model & Voice */}
@@ -178,16 +202,16 @@ export function SettingsModal({
           {/* Daily New Limit & Speed */}
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="text-xs text-zinc-400">Новых слов/день (FSRS)</label>
+              <label className="text-xs text-zinc-400">Новых слов в день</label>
               <select
                 value={draft.dailyNewLimit}
                 onChange={(e) => setDraft({ ...draft, dailyNewLimit: Number(e.target.value) })}
                 className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2.5 text-xs text-zinc-100"
               >
                 <option value={8}>8 / день (лайт)</option>
-                <option value={12}>12 / день (оптимум)</option>
-                <option value={20}>20 / день (интенсив)</option>
-                <option value={30}>30 / день (хардкор)</option>
+                <option value={10}>10 / день (оптимум)</option>
+                <option value={15}>15 / день (интенсив)</option>
+                <option value={25}>25 / день (хардкор)</option>
               </select>
             </div>
             <div>
@@ -208,7 +232,7 @@ export function SettingsModal({
 
           <label className="flex items-center justify-between rounded-2xl border border-zinc-800 bg-zinc-900 px-3.5 py-3">
             <span className="text-xs font-medium text-zinc-200">
-              Авто-озвучка ответов и карточек
+              Авто-озвучка ответов и слов
             </span>
             <input
               type="checkbox"
@@ -232,7 +256,7 @@ export function SettingsModal({
           <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-3.5">
             <div className="text-xs font-bold text-zinc-200">Резервная копия (JSON)</div>
             <p className="mt-0.5 text-[11px] text-zinc-400">
-              Данные живут локально на айфоне — никаких конфликтов синхронизации.
+              Слова, темы от препода, разборы и прогресс хранятся локально на iPhone.
             </p>
             <div className="mt-2.5 grid grid-cols-2 gap-2">
               <button
