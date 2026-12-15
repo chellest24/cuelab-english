@@ -99,23 +99,23 @@ export function SettingsModal({
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-3xl border border-zinc-800 bg-zinc-950 p-4">
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-zinc-800 sm:hidden" />
+      <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-3xl border border-[#252B3B] bg-[#0E1119] p-4">
+        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#1C2130] sm:hidden" />
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold text-zinc-100">Настройки CueLab</h2>
-          <button type="button" onClick={onClose} className="rounded-xl p-1.5 text-zinc-400">
+          <h2 className="text-base font-bold text-[#F8FAFC]">Настройки CueLab</h2>
+          <button type="button" onClick={onClose} className="rounded-xl p-1.5 text-[#94A3B8]">
             <X className="h-5 w-5" />
           </button>
         </div>
 
         <div className="mt-4 space-y-4">
           {/* OpenAI API Key */}
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-3.5">
+          <div className="rounded-2xl border border-[#252B3B] bg-[#151924] p-3.5">
             <div className="flex items-center gap-1.5 text-xs font-bold text-amber-300">
               <KeyRound className="h-4 w-4" />
               Твой OpenAI API-ключ (BYOK)
             </div>
-            <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
+            <p className="mt-1 text-[11px] leading-relaxed text-[#94A3B8]">
               Хранится только на этом устройстве и отправляется напрямую в OpenAI.
             </p>
             <input
@@ -123,13 +123,13 @@ export function SettingsModal({
               value={draft.apiKey}
               onChange={(e) => setDraft({ ...draft, apiKey: e.target.value })}
               placeholder="sk-..."
-              className="mt-2.5 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2.5 font-mono text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-amber-500 focus:outline-none"
+              className="mt-2.5 w-full rounded-xl border border-[#252B3B] bg-[#0E1119] px-3 py-2.5 font-mono text-sm text-[#F8FAFC] placeholder:text-zinc-600 focus:border-amber-500 focus:outline-none"
             />
             <button
               type="button"
               disabled={testing || !draft.apiKey.trim()}
               onClick={() => void handleTestKey()}
-              className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-zinc-800 py-2 text-xs font-semibold text-zinc-100 disabled:opacity-40"
+              className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-[#1C2130] py-2 text-xs font-semibold text-[#F8FAFC] disabled:opacity-40"
             >
               {testing ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -148,14 +148,14 @@ export function SettingsModal({
           </div>
 
           {/* Optional Supadata Key for YouTube URL captions */}
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-3.5">
+          <div className="rounded-2xl border border-[#252B3B] bg-[#151924] p-3.5">
             <div className="flex items-center gap-1.5 text-xs font-bold text-violet-300">
               <Link2 className="h-4 w-4" />
               Supadata API-ключ (необязательно, для субтитров YouTube)
             </div>
-            <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
+            <p className="mt-1 text-[11px] leading-relaxed text-[#94A3B8]">
               YouTube блокирует прямое чтение субтитров из браузера (CORS). Бесплатный ключ{' '}
-              <span className="text-zinc-200">supadata.ai</span> (100 видео/мес) позволяет тянуть
+              <span className="text-[#E2E8F0]">supadata.ai</span> (100 видео/мес) позволяет тянуть
               точные субтитры по ссылке. Без него всё равно работает разбор по теме и вставка текста.
             </p>
             <input
@@ -163,33 +163,33 @@ export function SettingsModal({
               value={draft.supadataKey}
               onChange={(e) => setDraft({ ...draft, supadataKey: e.target.value })}
               placeholder="sd_... (можно оставить пустым)"
-              className="mt-2.5 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2.5 font-mono text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-violet-500 focus:outline-none"
+              className="mt-2.5 w-full rounded-xl border border-[#252B3B] bg-[#0E1119] px-3 py-2.5 font-mono text-sm text-[#F8FAFC] placeholder:text-zinc-600 focus:border-violet-500 focus:outline-none"
             />
           </div>
 
           {/* Model & Voice */}
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="text-xs text-zinc-400">Модель ИИ</label>
+              <label className="text-xs text-[#94A3B8]">Модель ИИ</label>
               <select
                 value={draft.model}
                 onChange={(e) =>
                   setDraft({ ...draft, model: e.target.value as AppSettings['model'] })
                 }
-                className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2.5 text-xs text-zinc-100"
+                className="mt-1 w-full rounded-xl border border-[#252B3B] bg-[#151924] px-3 py-2.5 text-xs text-[#F8FAFC]"
               >
                 <option value="gpt-4o-mini">gpt-4o-mini (~$2/мес)</option>
                 <option value="gpt-4o">gpt-4o (макс. точность)</option>
               </select>
             </div>
             <div>
-              <label className="text-xs text-zinc-400">Голос (TTS)</label>
+              <label className="text-xs text-[#94A3B8]">Голос (TTS)</label>
               <select
                 value={draft.ttsVoice}
                 onChange={(e) =>
                   setDraft({ ...draft, ttsVoice: e.target.value as AppSettings['ttsVoice'] })
                 }
-                className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2.5 text-xs text-zinc-100"
+                className="mt-1 w-full rounded-xl border border-[#252B3B] bg-[#151924] px-3 py-2.5 text-xs text-[#F8FAFC]"
               >
                 <option value="onyx">Onyx (глубокий)</option>
                 <option value="echo">Echo (нейтральный)</option>
@@ -202,11 +202,11 @@ export function SettingsModal({
           {/* Daily New Limit & Speed */}
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="text-xs text-zinc-400">Новых слов в день</label>
+              <label className="text-xs text-[#94A3B8]">Новых слов в день</label>
               <select
                 value={draft.dailyNewLimit}
                 onChange={(e) => setDraft({ ...draft, dailyNewLimit: Number(e.target.value) })}
-                className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2.5 text-xs text-zinc-100"
+                className="mt-1 w-full rounded-xl border border-[#252B3B] bg-[#151924] px-3 py-2.5 text-xs text-[#F8FAFC]"
               >
                 <option value={8}>8 / день (лайт)</option>
                 <option value={10}>10 / день (оптимум)</option>
@@ -215,13 +215,13 @@ export function SettingsModal({
               </select>
             </div>
             <div>
-              <label className="text-xs text-zinc-400">Скорость речи</label>
+              <label className="text-xs text-[#94A3B8]">Скорость речи</label>
               <select
                 value={draft.ttsSpeed}
                 onChange={(e) =>
                   setDraft({ ...draft, ttsSpeed: Number(e.target.value) as 0.85 | 1 | 1.15 })
                 }
-                className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2.5 text-xs text-zinc-100"
+                className="mt-1 w-full rounded-xl border border-[#252B3B] bg-[#151924] px-3 py-2.5 text-xs text-[#F8FAFC]"
               >
                 <option value={0.85}>0.85x (разборчиво)</option>
                 <option value={1}>1.0x (норма)</option>
@@ -230,8 +230,8 @@ export function SettingsModal({
             </div>
           </div>
 
-          <label className="flex items-center justify-between rounded-2xl border border-zinc-800 bg-zinc-900 px-3.5 py-3">
-            <span className="text-xs font-medium text-zinc-200">
+          <label className="flex items-center justify-between rounded-2xl border border-[#252B3B] bg-[#151924] px-3.5 py-3">
+            <span className="text-xs font-medium text-[#E2E8F0]">
               Авто-озвучка ответов и слов
             </span>
             <input
@@ -243,31 +243,31 @@ export function SettingsModal({
           </label>
 
           <div>
-            <label className="text-xs text-zinc-400">Дедлайн Saint Louis / IELTS</label>
+            <label className="text-xs text-[#94A3B8]">Дедлайн Saint Louis / IELTS</label>
             <input
               type="date"
               value={draft.deadlineDate}
               onChange={(e) => setDraft({ ...draft, deadlineDate: e.target.value })}
-              className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2.5 text-zinc-100"
+              className="mt-1 w-full rounded-xl border border-[#252B3B] bg-[#151924] px-3 py-2.5 text-[#F8FAFC]"
             />
           </div>
 
           {/* Backup */}
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-3.5">
-            <div className="text-xs font-bold text-zinc-200">Резервная копия (JSON)</div>
-            <p className="mt-0.5 text-[11px] text-zinc-400">
+          <div className="rounded-2xl border border-[#252B3B] bg-[#151924] p-3.5">
+            <div className="text-xs font-bold text-[#E2E8F0]">Резервная копия (JSON)</div>
+            <p className="mt-0.5 text-[11px] text-[#94A3B8]">
               Слова, темы от препода, разборы и прогресс хранятся локально на iPhone.
             </p>
             <div className="mt-2.5 grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={handleExportBackup}
-                className="flex items-center justify-center gap-1.5 rounded-xl bg-zinc-800 py-2.5 text-xs font-semibold text-zinc-100"
+                className="flex items-center justify-center gap-1.5 rounded-xl bg-[#1C2130] py-2.5 text-xs font-semibold text-[#F8FAFC]"
               >
                 <Download className="h-4 w-4 text-amber-400" />
                 Экспорт
               </button>
-              <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-zinc-800 py-2.5 text-xs font-semibold text-zinc-100">
+              <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#1C2130] py-2.5 text-xs font-semibold text-[#F8FAFC]">
                 <Upload className="h-4 w-4 text-emerald-400" />
                 Восстановить
                 <input

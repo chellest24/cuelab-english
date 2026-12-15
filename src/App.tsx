@@ -43,7 +43,7 @@ import type {
 } from './types'
 
 export default function App() {
-  const { route, navigate } = useHashRoute()
+  const { route, navigate, goBack } = useHashRoute()
 
   const [loaded, setLoaded] = useState(false)
   const [cards, setCards] = useState<VocabCard[]>([])
@@ -250,7 +250,7 @@ export default function App() {
 
   if (!loaded) {
     return (
-      <div className="flex h-full items-center justify-center bg-zinc-950 font-mono text-xs text-zinc-500">
+      <div className="flex h-full items-center justify-center bg-[#0B0D13] font-mono text-xs text-[#94A3B8]">
         CueLab...
       </div>
     )
@@ -263,30 +263,33 @@ export default function App() {
   ]
 
   return (
-    <div className="mx-auto flex h-dvh max-w-xl flex-col bg-zinc-950 text-zinc-100">
+    <div className="mx-auto flex h-dvh max-w-xl flex-col bg-[#0B0D13] text-[#F4F6FB]">
       <ToastBanner toast={toast} />
 
-      {/* Clean minimal header */}
-      <header className="safe-top flex shrink-0 items-center justify-between border-b border-zinc-800/80 bg-zinc-950/95 px-3.5 pb-2.5 backdrop-blur">
+      {/* Crisp minimal header */}
+      <header className="safe-top flex shrink-0 items-center justify-between border-b border-[#1E2332] bg-[#0B0D13]/92 px-4 pb-3 backdrop-blur-xl">
         <button
           type="button"
           onClick={() => navigate({ tab: 'plan' })}
-          className="flex items-center gap-2.5 text-left"
+          className="flex items-center gap-3 text-left"
         >
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-500 font-mono text-sm font-black text-zinc-950">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#F5A623] to-[#FF8C1A] font-mono text-sm font-black text-[#0B0D13] shadow-md shadow-[#F5A623]/20">
             CL
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-sm font-extrabold tracking-tight">CueLab</span>
+              <span className="text-[15px] font-extrabold tracking-tight text-[#F8FAFC]">
+                CueLab
+              </span>
               {daysLeft !== null && (
-                <span className="rounded-md bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-400 ring-1 ring-zinc-800">
+                <span className="rounded-lg border border-[#252B3B] bg-[#151924] px-2 py-0.5 font-mono text-[11px] font-bold text-[#FCD34D]">
                   {daysLeft}д до Рима
                 </span>
               )}
             </div>
-            <div className="font-mono text-[10px] text-zinc-500">
-              {todayStat.reviews} слов · {todayStat.grammarAnswered ?? 0} грамм · {todayStat.voiceTurns} голос
+            <div className="mt-0.5 font-mono text-[11px] text-[#94A3B8]">
+              {todayStat.reviews} слов · {todayStat.grammarAnswered ?? 0} грамм ·{' '}
+              {todayStat.voiceTurns} голос
             </div>
           </div>
         </button>
@@ -294,19 +297,19 @@ export default function App() {
         <button
           type="button"
           onClick={() => setShowSettings(true)}
-          className={`flex h-9 items-center gap-1.5 rounded-xl bg-zinc-900 px-2.5 text-[11px] font-bold ring-1 active:scale-95 ${
+          className={`flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition active:scale-95 ${
             settings.apiKey.trim()
-              ? 'text-zinc-300 ring-zinc-800'
-              : 'text-amber-300 ring-amber-500/50'
+              ? 'border-[#252B3B] bg-[#151924] text-[#E2E8F0]'
+              : 'border-[#F5A623]/50 bg-[#F5A623]/12 text-[#FCD34D]'
           }`}
           title="Настройки"
         >
           <span
             className={`h-2 w-2 rounded-full ${
-              settings.apiKey.trim() ? 'bg-emerald-400' : 'animate-pulse bg-amber-400'
+              settings.apiKey.trim() ? 'bg-emerald-400' : 'animate-pulse bg-[#F5A623]'
             }`}
           />
-          <span className="font-mono text-[10px]">
+          <span className="font-mono text-[11px]">
             {settings.apiKey.trim() ? 'API' : 'Ключ'}
           </span>
           <Settings className="h-3.5 w-3.5" />
@@ -342,6 +345,7 @@ export default function App() {
             onUpdateGrammarTopics={updateGrammarTopics}
             onUpdatePacks={updatePacks}
             onNavigate={navigate}
+            onGoBack={goBack}
             onReviewCompleted={(wasNew) =>
               bumpTodayStat({ reviews: 1, newLearned: wasNew ? 1 : 0 })
             }
@@ -367,6 +371,7 @@ export default function App() {
             onUpdateIeltsDraft={updateIeltsDraft}
             onRecordIeltsHistory={recordIeltsHistory}
             onNavigate={navigate}
+            onGoBack={goBack}
             onSavePhrase={handleSavePhrase}
             onVoiceTurnCompleted={() => bumpTodayStat({ voiceTurns: 1 })}
             onIeltsCompleted={() => bumpTodayStat({ ieltsDrills: 1 })}
@@ -377,8 +382,8 @@ export default function App() {
         )}
       </main>
 
-      {/* Ultra-simple 3-tab bottom bar */}
-      <nav className="safe-bottom shrink-0 border-t border-zinc-800/90 bg-zinc-950/95 px-3 pt-1.5 backdrop-blur">
+      {/* Ultra-clean 3-tab bottom bar */}
+      <nav className="safe-bottom shrink-0 border-t border-[#1E2332] bg-[#0B0D13]/95 px-3 pt-2 backdrop-blur-xl">
         <div className="grid grid-cols-3 gap-2">
           {navItems.map(({ id, label, Icon, badge }) => {
             const active = route.tab === id
@@ -388,18 +393,20 @@ export default function App() {
                 type="button"
                 onClick={() => navigate({ tab: id })}
                 className={`relative flex flex-col items-center justify-center rounded-2xl py-2 transition active:scale-95 ${
-                  active ? 'bg-amber-500/15 text-amber-400' : 'text-zinc-500 active:text-zinc-300'
+                  active
+                    ? 'bg-[#171C2A] text-[#F5A623] ring-1 ring-[#F5A623]/30'
+                    : 'text-[#8B95A8] active:text-[#E2E8F0]'
                 }`}
               >
                 <div className="relative">
                   <Icon className="h-5 w-5" />
                   {badge > 0 && (
-                    <span className="absolute -top-1.5 -right-3 min-w-[18px] rounded-full bg-amber-500 px-1 text-center font-mono text-[10px] font-black text-zinc-950">
+                    <span className="absolute -top-1.5 -right-3.5 min-w-[20px] rounded-full bg-[#F5A623] px-1.5 text-center font-mono text-[10px] font-black text-[#0B0D13]">
                       {badge > 99 ? '99+' : badge}
                     </span>
                   )}
                 </div>
-                <span className="mt-0.5 text-[11px] font-bold">{label}</span>
+                <span className="mt-1 text-xs font-bold">{label}</span>
               </button>
             )
           })}

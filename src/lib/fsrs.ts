@@ -115,6 +115,7 @@ export function buildDailyReviewQueue(
   newLearnedToday: number,
   extraNewBonus = 0,
   now = new Date(),
+  categoryFilter: VocabCard['category'] | 'all' | 'mine' = 'all',
 ): {
   queue: VocabCard[]
   dueReviewCount: number
@@ -126,6 +127,16 @@ export function buildDailyReviewQueue(
 
   for (const c of cards) {
     if (c.deletedAt) continue
+    if (categoryFilter === 'mine') {
+      const isMine =
+        c.category === 'teacher' ||
+        c.source === 'Добавлено вручную' ||
+        c.source === 'От препода' ||
+        c.source === 'Импорт'
+      if (!isMine) continue
+    } else if (categoryFilter !== 'all' && c.category !== categoryFilter) {
+      continue
+    }
     if (isCardNew(c.fsrs)) {
       newPool.push(c)
     } else if (isCardDue(c.fsrs, now)) {
@@ -134,17 +145,16 @@ export function buildDailyReviewQueue(
   }
 
   reviewDue.sort((a, b) => new Date(a.fsrs.due).getTime() - new Date(b.fsrs.due).getTime())
-  // Prioritize Sound Engineering & IELTS first when introducing new cards
-  const priorityOrder = { sound: 0, ielts: 1, teacher: 2, mentalist: 3, general: 4 }
+  // User's own / teacher words ALWAYS come first, then Sound Engineering & IELTS
+  const priorityOrder = { teacher: 0, sound: 1, ielts: 2, mentalist: 3, general: 4 }
   newPool.sort(
     (a, b) =>
-      priorityOrder[a.category] - priorityOrder[b.category] || a.createdAt - b.createdAt,
+      priorityOrder[a.category] - priorityOrder[b.category] || b.createdAt - a.createdAt,
   )
 
   const allowedNew = Math.max(0, dailyNewLimit + extraNewBonus - newLearnedToday)
   const selectedNew = newPool.slice(0, allowedNew)
 
-  // Interleave: review cards first (learning/relearning before mature), then today's new cards
   const queue = [...reviewDue, ...selectedNew]
 
   return {

@@ -52,7 +52,7 @@ interface IeltsTabProps {
   settings: AppSettings
   onUpdateDraft: (next: IeltsDraftState) => void
   onRecordHistory: (entry: IeltsHistoryEntry) => void
-  onNavigate: (route: AppRoute) => void
+  onNavigate: (route: AppRoute, options?: { replace?: boolean }) => void
   onSavePhrase: (phrase: {
     en: string
     ru: string
@@ -103,9 +103,9 @@ function BandTrendChart({ history }: { history: IeltsHistoryEntry[] }) {
   const targetY = toY(6.5)
 
   return (
-    <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-4">
+    <div className="rounded-3xl border border-[#252B3B] bg-[#151924] p-4">
       <div className="flex items-center justify-between text-xs">
-        <span className="font-bold text-zinc-200">Динамика IELTS Band</span>
+        <span className="font-bold text-[#E2E8F0]">Динамика IELTS Band</span>
         <span className="font-mono text-[11px] text-emerald-400">Цель: 6.5+</span>
       </div>
       <svg viewBox={`0 0 ${w} ${h}`} className="mt-2 h-28 w-full overflow-visible">
@@ -443,41 +443,47 @@ export function IeltsTab({
   return (
     <div className="flex h-full flex-col">
       {/* Top back + 3-way switch */}
-      <div className="flex shrink-0 items-center gap-2 border-b border-zinc-800/80 bg-zinc-950/90 px-3 py-2.5">
+      <div className="flex shrink-0 items-center gap-2 border-b border-[#1E2332] bg-[#0B0D13]/95 px-3.5 py-2.5">
         {onBack && (
           <button
             type="button"
             onClick={onBack}
-            className="flex shrink-0 items-center gap-1 rounded-xl bg-zinc-900 px-2.5 py-2 text-xs font-semibold text-zinc-200 ring-1 ring-zinc-800 active:bg-zinc-800"
+            className="flex h-10 shrink-0 items-center gap-1 rounded-xl border border-[#252B3B] bg-[#151924] px-3 text-xs font-semibold text-[#E2E8F0] active:bg-[#1E2436]"
           >
             <ArrowLeft className="h-4 w-4" />
-            Режимы
+            Назад
           </button>
         )}
-        <div className="grid flex-1 grid-cols-3 gap-1 rounded-xl bg-zinc-900 p-1">
+        <div className="grid flex-1 grid-cols-3 gap-1 rounded-xl border border-[#1E2332] bg-[#121620] p-1">
           <button
             type="button"
-            onClick={() => onNavigate({ tab: 'voice', sub: 'ielts', param: 'speaking' })}
+            onClick={() =>
+              onNavigate({ tab: 'voice', sub: 'ielts', param: 'speaking' }, { replace: true })
+            }
             className={`rounded-lg py-1.5 text-xs font-bold transition ${
-              section === 'speaking' ? 'bg-amber-500 text-zinc-950' : 'text-zinc-400'
+              section === 'speaking' ? 'bg-[#F5A623] text-[#0B0D13]' : 'text-[#94A3B8]'
             }`}
           >
             Speaking
           </button>
           <button
             type="button"
-            onClick={() => onNavigate({ tab: 'voice', sub: 'ielts', param: 'writing' })}
+            onClick={() =>
+              onNavigate({ tab: 'voice', sub: 'ielts', param: 'writing' }, { replace: true })
+            }
             className={`rounded-lg py-1.5 text-xs font-bold transition ${
-              section === 'writing' ? 'bg-amber-500 text-zinc-950' : 'text-zinc-400'
+              section === 'writing' ? 'bg-[#F5A623] text-[#0B0D13]' : 'text-[#94A3B8]'
             }`}
           >
             Writing
           </button>
           <button
             type="button"
-            onClick={() => onNavigate({ tab: 'voice', sub: 'ielts', param: 'history' })}
+            onClick={() =>
+              onNavigate({ tab: 'voice', sub: 'ielts', param: 'history' }, { replace: true })
+            }
             className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-xs font-bold transition ${
-              section === 'history' ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400'
+              section === 'history' ? 'bg-[#252B3B] text-[#F8FAFC]' : 'text-[#94A3B8]'
             }`}
           >
             <History className="h-3.5 w-3.5" />
@@ -507,7 +513,7 @@ export function IeltsTab({
                     className={`rounded-xl py-2 text-xs font-semibold ${
                       part === p
                         ? 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/40'
-                        : 'bg-zinc-900 text-zinc-400'
+                        : 'bg-[#151924] text-[#94A3B8]'
                     }`}
                   >
                     {p === 'part1' ? 'Part 1' : p === 'part2' ? 'Part 2 (2м)' : 'Part 3'}
@@ -534,7 +540,7 @@ export function IeltsTab({
                 className={`flex h-9 w-9 items-center justify-center rounded-xl ring-1 ${
                   showCustomSpeaking
                     ? 'bg-amber-500/20 text-amber-300 ring-amber-500/40'
-                    : 'bg-zinc-900 text-zinc-300 ring-zinc-800'
+                    : 'bg-[#151924] text-[#CBD5E1] ring-[#252B3B]'
                 }`}
               >
                 <Edit3 className="h-4 w-4" />
@@ -552,7 +558,7 @@ export function IeltsTab({
                   setCountdown(null)
                 }}
                 title="Другая карточка"
-                className="flex h-9 w-9 items-center justify-center rounded-xl bg-zinc-900 text-zinc-300 ring-1 ring-zinc-800"
+                className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#151924] text-[#CBD5E1] ring-1 ring-[#252B3B]"
               >
                 <RefreshCw className="h-4 w-4" />
               </button>
@@ -564,11 +570,11 @@ export function IeltsTab({
                 value={draft.customSpeakingPrompt}
                 onChange={(e) => onUpdateDraft({ ...draft, customSpeakingPrompt: e.target.value })}
                 placeholder="Вставь свой вопрос IELTS (от препода или из пробника)..."
-                className="w-full rounded-2xl border border-amber-500/40 bg-zinc-900 p-3 text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
+                className="w-full rounded-2xl border border-amber-500/40 bg-[#151924] p-3 text-[#F8FAFC] placeholder:text-[#8B95A8] focus:outline-none"
               />
             )}
 
-            <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-4">
+            <div className="rounded-3xl border border-[#252B3B] bg-[#151924] p-4">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-amber-400">
                   {draft.customSpeakingPrompt.trim() ? 'Твоя тема' : activeSpeakingPrompt.title}
@@ -582,18 +588,18 @@ export function IeltsTab({
                       settings,
                     )
                   }}
-                  className="flex items-center gap-1 rounded-lg bg-zinc-800 px-2.5 py-1 text-[11px] text-zinc-200"
+                  className="flex items-center gap-1 rounded-lg bg-[#1C2130] px-2.5 py-1 text-[11px] text-[#E2E8F0]"
                 >
                   <Volume2 className="h-3.5 w-3.5 text-amber-400" />
                   Слушать
                 </button>
               </div>
-              <p className="mt-2 select-text text-[15px] font-medium leading-relaxed text-zinc-100">
+              <p className="mt-2 select-text text-[15px] font-medium leading-relaxed text-[#F8FAFC]">
                 {draft.customSpeakingPrompt.trim() || activeSpeakingPrompt.prompt}
               </p>
 
               {!draft.customSpeakingPrompt.trim() && activeSpeakingPrompt.bullets && (
-                <ul className="mt-3 space-y-1 border-t border-zinc-800 pt-2.5 text-xs text-zinc-300">
+                <ul className="mt-3 space-y-1 border-t border-[#252B3B] pt-2.5 text-xs text-[#CBD5E1]">
                   {activeSpeakingPrompt.bullets.map((b, i) => (
                     <li key={i} className="flex gap-2">
                       <span className="text-amber-400">•</span>
@@ -604,7 +610,7 @@ export function IeltsTab({
               )}
 
               {part === 'part2' && (
-                <div className="mt-3 space-y-2 border-t border-zinc-800 pt-3">
+                <div className="mt-3 space-y-2 border-t border-[#252B3B] pt-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
@@ -612,7 +618,7 @@ export function IeltsTab({
                         setCountdownLabel('Подготовка')
                         setCountdown(60)
                       }}
-                      className="flex items-center gap-1 rounded-xl bg-zinc-800 px-3 py-1.5 text-[11px] font-semibold text-zinc-200"
+                      className="flex items-center gap-1 rounded-xl bg-[#1C2130] px-3 py-1.5 text-[11px] font-semibold text-[#E2E8F0]"
                     >
                       <Clock className="h-3.5 w-3.5 text-amber-400" />
                       1 мин подготовка
@@ -636,8 +642,8 @@ export function IeltsTab({
                   </div>
 
                   {/* Live PPF Structure Pacer while speaking */}
-                  <div className="rounded-xl bg-zinc-950/80 px-3 py-2 text-[11px]">
-                    <div className="font-bold text-zinc-400">
+                  <div className="rounded-xl bg-[#0E1119]/80 px-3 py-2 text-[11px]">
+                    <div className="font-bold text-[#94A3B8]">
                       {recording
                         ? `Сейчас держи ритм → ${activePart2Beat.label}`
                         : 'Схема PPF на 2 минуты (чтобы не замолчать на 45-й секунде): Вступление → Прошлое → Сейчас → Будущее'}
@@ -648,19 +654,19 @@ export function IeltsTab({
             </div>
 
             {useTextInput ? (
-              <div className="space-y-2 rounded-2xl border border-zinc-800 bg-zinc-900 p-3">
+              <div className="space-y-2 rounded-2xl border border-[#252B3B] bg-[#151924] p-3">
                 <textarea
                   rows={4}
                   value={speakingText}
                   onChange={(e) => setSpeakingText(e.target.value)}
                   placeholder="Напиши свой ответ (если сейчас нельзя говорить вслух)..."
-                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 p-2.5 text-zinc-100 placeholder:text-zinc-600 focus:border-amber-500 focus:outline-none"
+                  className="w-full rounded-xl border border-[#252B3B] bg-[#0E1119] p-2.5 text-[#F8FAFC] placeholder:text-zinc-600 focus:border-amber-500 focus:outline-none"
                 />
                 <div className="flex gap-2">
                   <button
                     type="button"
                     onClick={() => setUseTextInput(false)}
-                    className="rounded-xl bg-zinc-800 px-3 py-2 text-xs text-zinc-300"
+                    className="rounded-xl bg-[#1C2130] px-3 py-2 text-xs text-[#CBD5E1]"
                   >
                     Микрофон
                   </button>
@@ -684,7 +690,7 @@ export function IeltsTab({
                     setRecording(false)
                     setCountdown(null)
                   }}
-                  className="flex h-12 w-12 items-center justify-center rounded-2xl bg-zinc-900 text-zinc-400 ring-1 ring-zinc-800"
+                  className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#151924] text-[#94A3B8] ring-1 ring-[#252B3B]"
                 >
                   <X className="h-5 w-5" />
                 </button>
@@ -711,7 +717,7 @@ export function IeltsTab({
                 <button
                   type="button"
                   onClick={() => setUseTextInput(true)}
-                  className="flex h-12 w-12 items-center justify-center rounded-2xl bg-zinc-900 text-zinc-400 ring-1 ring-zinc-800"
+                  className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#151924] text-[#94A3B8] ring-1 ring-[#252B3B]"
                 >
                   <Keyboard className="h-5 w-5" />
                 </button>
@@ -728,7 +734,7 @@ export function IeltsTab({
             )}
 
             {speakingBusy && (
-              <div className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900 p-3 text-xs text-zinc-300">
+              <div className="flex items-center gap-2 rounded-xl border border-[#252B3B] bg-[#151924] p-3 text-xs text-[#CBD5E1]">
                 <Loader2 className="h-4 w-4 animate-spin text-amber-400" />
                 {speakingBusy}
               </div>
@@ -741,7 +747,7 @@ export function IeltsTab({
             )}
 
             {draft.lastSpeakingEval && (
-              <div className="space-y-3 rounded-3xl border border-zinc-800 bg-zinc-900 p-4">
+              <div className="space-y-3 rounded-3xl border border-[#252B3B] bg-[#151924] p-4">
                 <div className="grid grid-cols-4 gap-1.5">
                   <BandBadge label="Overall" score={draft.lastSpeakingEval.overallBand} />
                   <BandBadge label="Fluency" score={draft.lastSpeakingEval.fluencyCoherence} />
@@ -750,8 +756,8 @@ export function IeltsTab({
                 </div>
 
                 {draft.lastSpeakingTranscript && (
-                  <div className="select-text rounded-2xl bg-zinc-950 p-3 text-xs text-zinc-300">
-                    <div className="mb-1 text-[10px] font-bold uppercase text-zinc-500">
+                  <div className="select-text rounded-2xl bg-[#0E1119] p-3 text-xs text-[#CBD5E1]">
+                    <div className="mb-1 text-[10px] font-bold uppercase text-[#8B95A8]">
                       Что ты сказал
                     </div>
                     {draft.lastSpeakingTranscript}
@@ -760,10 +766,10 @@ export function IeltsTab({
 
                 <div>
                   <div className="text-xs font-bold text-amber-300">Вердикт экзаменатора</div>
-                  <p className="mt-1 text-xs leading-relaxed text-zinc-200">
+                  <p className="mt-1 text-xs leading-relaxed text-[#E2E8F0]">
                     {draft.lastSpeakingEval.hardTruth}
                   </p>
-                  <p className="mt-1 text-[11px] text-zinc-400">
+                  <p className="mt-1 text-[11px] text-[#94A3B8]">
                     {draft.lastSpeakingEval.pronunciationNote}
                   </p>
                 </div>
@@ -791,13 +797,13 @@ export function IeltsTab({
                       return (
                         <div
                           key={idx}
-                          className="rounded-xl border border-zinc-800 bg-zinc-950 p-2.5"
+                          className="rounded-xl border border-[#252B3B] bg-[#0E1119] p-2.5"
                         >
-                          <div className="text-[11px] text-zinc-500 line-through">{u.original}</div>
+                          <div className="text-[11px] text-[#8B95A8] line-through">{u.original}</div>
                           <div className="mt-0.5 text-xs font-semibold text-emerald-300">
                             {u.native}
                           </div>
-                          <div className="mt-0.5 text-[11px] text-zinc-400">
+                          <div className="mt-0.5 text-[11px] text-[#94A3B8]">
                             {u.ru} — {u.why}
                           </div>
                           <button
@@ -824,7 +830,7 @@ export function IeltsTab({
                     <div className="text-[10px] font-bold uppercase text-amber-300">
                       Доп. вопрос экзаменатора
                     </div>
-                    <div className="mt-1 text-xs text-zinc-100">
+                    <div className="mt-1 text-xs text-[#F8FAFC]">
                       {draft.lastSpeakingEval.nextQuestion}
                     </div>
                   </div>
@@ -836,7 +842,7 @@ export function IeltsTab({
 
         {section === 'writing' && (
           <>
-            <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-4">
+            <div className="rounded-3xl border border-[#252B3B] bg-[#151924] p-4">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-amber-400">
                   {draft.customWritingPrompt.trim() ? 'Своя тема Task 2' : activeWritingPrompt.title}
@@ -845,7 +851,7 @@ export function IeltsTab({
                   <button
                     type="button"
                     onClick={() => setShowBlueprint((v) => !v)}
-                    className="flex items-center gap-1 rounded-lg bg-zinc-800 px-2 py-1 text-[11px] text-amber-300"
+                    className="flex items-center gap-1 rounded-lg bg-[#1C2130] px-2 py-1 text-[11px] text-amber-300"
                   >
                     <BookOpenCheck className="h-3.5 w-3.5" />
                     Структура
@@ -866,7 +872,7 @@ export function IeltsTab({
                   <button
                     type="button"
                     onClick={() => setShowCustomWriting((v) => !v)}
-                    className="rounded-lg bg-zinc-800 px-2 py-1 text-[11px] text-zinc-200"
+                    className="rounded-lg bg-[#1C2130] px-2 py-1 text-[11px] text-[#E2E8F0]"
                   >
                     Своя
                   </button>
@@ -880,7 +886,7 @@ export function IeltsTab({
                         lastWritingEval: null,
                       })
                     }
-                    className="rounded-lg bg-zinc-800 p-1.5 text-zinc-200"
+                    className="rounded-lg bg-[#1C2130] p-1.5 text-[#E2E8F0]"
                   >
                     <RefreshCw className="h-3.5 w-3.5" />
                   </button>
@@ -893,35 +899,35 @@ export function IeltsTab({
                   value={draft.customWritingPrompt}
                   onChange={(e) => onUpdateDraft({ ...draft, customWritingPrompt: e.target.value })}
                   placeholder="Вставь формулировку эссе..."
-                  className="mt-2 w-full rounded-xl border border-amber-500/40 bg-zinc-950 p-2.5 text-zinc-100 focus:outline-none"
+                  className="mt-2 w-full rounded-xl border border-amber-500/40 bg-[#0E1119] p-2.5 text-[#F8FAFC] focus:outline-none"
                 />
               ) : (
-                <p className="mt-2 select-text text-sm leading-relaxed text-zinc-100">
+                <p className="mt-2 select-text text-sm leading-relaxed text-[#F8FAFC]">
                   {effectiveWritingPrompt}
                 </p>
               )}
 
               {showBlueprint && (
-                <div className="mt-3 space-y-1.5 rounded-2xl border border-zinc-800 bg-zinc-950 p-3 text-[11px] text-zinc-300">
+                <div className="mt-3 space-y-1.5 rounded-2xl border border-[#252B3B] bg-[#0E1119] p-3 text-[11px] text-[#CBD5E1]">
                   <div className="font-bold text-amber-300">Каркас IELTS Task 2 на Band 7.0 (4 абзаца)</div>
                   <div>
-                    <b className="text-zinc-100">1. Intro (40–50 сл.):</b> перефразируй тему + чёткий тезис (твоя позиция).
+                    <b className="text-[#F8FAFC]">1. Intro (40–50 сл.):</b> перефразируй тему + чёткий тезис (твоя позиция).
                   </div>
                   <div>
-                    <b className="text-zinc-100">2. Body 1 (90 сл.):</b> PEEL — Point (главная мысль) → Explain → Example → Link.
+                    <b className="text-[#F8FAFC]">2. Body 1 (90 сл.):</b> PEEL — Point (главная мысль) → Explain → Example → Link.
                   </div>
                   <div>
-                    <b className="text-zinc-100">3. Body 2 (90 сл.):</b> второй аргумент или контраргумент (On the other hand / While...).
+                    <b className="text-[#F8FAFC]">3. Body 2 (90 сл.):</b> второй аргумент или контраргумент (On the other hand / While...).
                   </div>
                   <div>
-                    <b className="text-zinc-100">4. Conclusion (35 сл.):</b> итог другими словами, БЕЗ новых идей.
+                    <b className="text-[#F8FAFC]">4. Conclusion (35 сл.):</b> итог другими словами, БЕЗ новых идей.
                   </div>
                 </div>
               )}
 
               {/* Official 40-min timer */}
-              <div className="mt-3 flex items-center justify-between border-t border-zinc-800 pt-2.5 text-xs">
-                <div className="flex items-center gap-1.5 font-mono font-bold tabular-nums text-zinc-300">
+              <div className="mt-3 flex items-center justify-between border-t border-[#252B3B] pt-2.5 text-xs">
+                <div className="flex items-center gap-1.5 font-mono font-bold tabular-nums text-[#CBD5E1]">
                   <Clock className="h-3.5 w-3.5 text-amber-400" />
                   {formatClock(writingSecLeft)}
                 </div>
@@ -929,7 +935,7 @@ export function IeltsTab({
                   <button
                     type="button"
                     onClick={() => setWritingTimerRunning((v) => !v)}
-                    className="flex items-center gap-1 rounded-lg bg-zinc-800 px-2.5 py-1 text-[11px] font-semibold text-zinc-200"
+                    className="flex items-center gap-1 rounded-lg bg-[#1C2130] px-2.5 py-1 text-[11px] font-semibold text-[#E2E8F0]"
                   >
                     {writingTimerRunning ? (
                       <>
@@ -949,7 +955,7 @@ export function IeltsTab({
                       setWritingTimerRunning(false)
                       setWritingSecLeft(40 * 60)
                     }}
-                    className="rounded-lg bg-zinc-800 p-1.5 text-zinc-400"
+                    className="rounded-lg bg-[#1C2130] p-1.5 text-[#94A3B8]"
                   >
                     <RotateCcw className="h-3 w-3" />
                   </button>
@@ -959,14 +965,14 @@ export function IeltsTab({
 
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                <div className="flex items-center gap-2 font-mono tabular-nums text-zinc-400">
+                <div className="flex items-center gap-2 font-mono tabular-nums text-[#94A3B8]">
                   <span
                     className={`font-bold ${
                       offlineDiag.wordCount >= 250
                         ? 'text-emerald-400'
                         : offlineDiag.wordCount >= 120
                           ? 'text-amber-400'
-                          : 'text-zinc-500'
+                          : 'text-[#8B95A8]'
                     }`}
                   >
                     {offlineDiag.wordCount}/250 сл.
@@ -980,9 +986,9 @@ export function IeltsTab({
                     </>
                   )}
                 </div>
-                <span className="text-[10px] text-zinc-500">автосохранение</span>
+                <span className="text-[10px] text-[#8B95A8]">автосохранение</span>
               </div>
-              <div className="h-1 w-full overflow-hidden rounded-full bg-zinc-900">
+              <div className="h-1 w-full overflow-hidden rounded-full bg-[#151924]">
                 <div
                   className={`h-full transition-all ${
                     offlineDiag.wordCount >= 250 ? 'bg-emerald-400' : 'bg-amber-400'
@@ -996,12 +1002,12 @@ export function IeltsTab({
                 value={draft.essayText}
                 onChange={(e) => onUpdateDraft({ ...draft, essayText: e.target.value })}
                 placeholder="Пиши эссе здесь — можешь переключиться на «Слова», текст не пропадёт..."
-                className="w-full rounded-2xl border border-zinc-800 bg-zinc-900 p-3.5 text-zinc-100 placeholder:text-zinc-600 focus:border-amber-500 focus:outline-none"
+                className="w-full rounded-2xl border border-[#252B3B] bg-[#151924] p-3.5 text-[#F8FAFC] placeholder:text-zinc-600 focus:border-amber-500 focus:outline-none"
               />
 
               {/* Instant $0 Offline Diagnostics */}
               {(offlineDiag.warnings.length > 0 || offlineDiag.weakHits.length > 0) && (
-                <div className="space-y-1.5 rounded-2xl border border-zinc-800 bg-zinc-900/70 p-3 text-[11px]">
+                <div className="space-y-1.5 rounded-2xl border border-[#252B3B] bg-[#151924]/70 p-3 text-[11px]">
                   <div className="flex items-center gap-1.5 font-bold text-amber-300">
                     <AlertTriangle className="h-3.5 w-3.5" />
                     Моментальная проверка до отправки ($0)
@@ -1013,9 +1019,9 @@ export function IeltsTab({
                   ))}
                   {offlineDiag.weakHits.length > 0 && (
                     <div className="space-y-1 pt-1">
-                      <div className="text-zinc-400">Слабые B1-слова (замени ради Lexical Band 7):</div>
+                      <div className="text-[#94A3B8]">Слабые B1-слова (замени ради Lexical Band 7):</div>
                       {offlineDiag.weakHits.slice(0, 4).map((hit, i) => (
-                        <div key={i} className="rounded-lg bg-zinc-950 px-2.5 py-1.5 text-zinc-300">
+                        <div key={i} className="rounded-lg bg-[#0E1119] px-2.5 py-1.5 text-[#CBD5E1]">
                           <span className="font-mono font-bold text-rose-300">
                             {hit.word} (×{hit.count})
                           </span>{' '}
@@ -1050,9 +1056,9 @@ export function IeltsTab({
             </div>
 
             {draft.lastWritingEval && (
-              <div className="space-y-3 rounded-3xl border border-zinc-800 bg-zinc-900 p-4">
+              <div className="space-y-3 rounded-3xl border border-[#252B3B] bg-[#151924] p-4">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase text-zinc-400">
+                  <span className="text-xs font-bold uppercase text-[#94A3B8]">
                     IELTS Writing Band
                   </span>
                   <span className="rounded-xl bg-amber-500/20 px-3 py-1 font-mono text-base font-black text-amber-300">
@@ -1066,7 +1072,7 @@ export function IeltsTab({
                   <BandBadge label="Grammar" score={draft.lastWritingEval.grammaticalRange} />
                 </div>
 
-                <p className="text-xs leading-relaxed text-zinc-200">
+                <p className="text-xs leading-relaxed text-[#E2E8F0]">
                   {draft.lastWritingEval.hardTruth}
                 </p>
 
@@ -1091,11 +1097,11 @@ export function IeltsTab({
                     {draft.lastWritingEval.rewrites.map((r, i) => (
                       <div
                         key={i}
-                        className="rounded-xl border border-zinc-800 bg-zinc-950 p-2.5 text-xs"
+                        className="rounded-xl border border-[#252B3B] bg-[#0E1119] p-2.5 text-xs"
                       >
                         <div className="text-rose-300/80 line-through">{r.before}</div>
                         <div className="mt-1 font-medium text-emerald-300">{r.after}</div>
-                        <div className="mt-1 text-[11px] text-zinc-400">{r.why}</div>
+                        <div className="mt-1 text-[11px] text-[#94A3B8]">{r.why}</div>
                       </div>
                     ))}
                   </div>
@@ -1111,11 +1117,11 @@ export function IeltsTab({
                       return (
                         <div
                           key={i}
-                          className="flex items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-zinc-950 p-2.5"
+                          className="flex items-center justify-between gap-2 rounded-xl border border-[#252B3B] bg-[#0E1119] p-2.5"
                         >
                           <div className="min-w-0">
                             <div className="text-xs font-semibold text-emerald-300">{u.native}</div>
-                            <div className="text-[11px] text-zinc-400">{u.ru}</div>
+                            <div className="text-[11px] text-[#94A3B8]">{u.ru}</div>
                           </div>
                           <button
                             type="button"
@@ -1144,8 +1150,8 @@ export function IeltsTab({
             <BandTrendChart history={history} />
 
             {history.length === 0 ? (
-              <div className="rounded-3xl border border-zinc-800 bg-zinc-900/60 p-5 text-center">
-                <p className="text-xs leading-relaxed text-zinc-400">
+              <div className="rounded-3xl border border-[#252B3B] bg-[#151924]/60 p-5 text-center">
+                <p className="text-xs leading-relaxed text-[#94A3B8]">
                   Стартовая точка — DET 85 (~IELTS 5.0). Сделай первый Speaking или Writing — здесь
                   появится реальный график твоего прогресса к 6.5+.
                 </p>
@@ -1154,23 +1160,23 @@ export function IeltsTab({
               history.map((item) => (
                 <div
                   key={item.id}
-                  className="rounded-2xl border border-zinc-800 bg-zinc-900 p-3.5"
+                  className="rounded-2xl border border-[#252B3B] bg-[#151924] p-3.5"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div>
-                      <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300">
+                      <span className="rounded bg-[#1C2130] px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300">
                         {item.kind === 'speaking' ? `SPEAKING ${item.subLabel}` : 'WRITING TASK 2'}
                       </span>
-                      <div className="mt-1 text-sm font-bold text-zinc-100">{item.topicTitle}</div>
+                      <div className="mt-1 text-sm font-bold text-[#F8FAFC]">{item.topicTitle}</div>
                     </div>
                     <div className="rounded-xl bg-amber-500/15 px-3 py-1.5 font-mono text-lg font-black tabular-nums text-amber-300">
                       {item.overallBand.toFixed(1)}
                     </div>
                   </div>
-                  <p className="mt-2 text-xs leading-relaxed text-zinc-400">{item.hardTruth}</p>
-                  <div className="mt-2 flex flex-wrap gap-1.5 font-mono text-[10px] text-zinc-500">
+                  <p className="mt-2 text-xs leading-relaxed text-[#94A3B8]">{item.hardTruth}</p>
+                  <div className="mt-2 flex flex-wrap gap-1.5 font-mono text-[10px] text-[#8B95A8]">
                     {Object.entries(item.subScores).map(([k, v]) => (
-                      <span key={k} className="rounded bg-zinc-950 px-2 py-0.5">
+                      <span key={k} className="rounded bg-[#0E1119] px-2 py-0.5">
                         {k}: {v.toFixed(1)}
                       </span>
                     ))}

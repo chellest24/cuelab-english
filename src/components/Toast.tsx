@@ -10,10 +10,10 @@ export function ToastBanner({ toast }: { toast: ToastItem | null }) {
   if (!toast) return null
   const styles =
     toast.kind === 'success'
-      ? 'border-emerald-500/40 bg-zinc-900/95 text-emerald-200'
+      ? 'border-emerald-500/40 bg-[#151924]/95 text-emerald-200'
       : toast.kind === 'error'
-        ? 'border-rose-500/40 bg-zinc-900/95 text-rose-200'
-        : 'border-amber-500/40 bg-zinc-900/95 text-amber-200'
+        ? 'border-rose-500/40 bg-[#151924]/95 text-rose-200'
+        : 'border-amber-500/40 bg-[#151924]/95 text-amber-200'
 
   const Icon =
     toast.kind === 'success' ? CheckCircle2 : toast.kind === 'error' ? AlertCircle : Info

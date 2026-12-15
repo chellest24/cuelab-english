@@ -56,7 +56,7 @@ interface VoiceTabProps {
   settings: AppSettings
   onUpdateSessions: (next: VoiceSessionsMap) => void
   onUpdateSettings: (next: AppSettings) => void
-  onNavigate: (route: AppRoute) => void
+  onNavigate: (route: AppRoute, options?: { replace?: boolean }) => void
   onSavePhrase: (phrase: {
     en: string
     ru: string
@@ -189,7 +189,7 @@ export function VoiceTab({
     recorderRef.current = null
     setRecording(false)
     setShadowRecording(false)
-    onNavigate({ tab: 'voice', sub: next })
+    onNavigate({ tab: 'voice', sub: next }, { replace: true })
   }
 
   const resetCurrentQuestion = () => {
@@ -451,16 +451,16 @@ export function VoiceTab({
   return (
     <div className="flex h-full flex-col">
       {!hideModeBar && (
-        <div className="shrink-0 border-b border-zinc-800/80 bg-zinc-950/90 px-3 py-2.5">
-          <div className="flex items-center gap-1.5">
+        <div className="shrink-0 border-b border-[#1E2332] bg-[#0B0D13]/95 px-3.5 py-2.5">
+          <div className="flex items-center gap-2">
             {onBack && (
               <button
                 type="button"
                 onClick={onBack}
-                className="flex h-10 shrink-0 items-center gap-1 rounded-xl bg-zinc-900 px-2.5 text-xs font-semibold text-zinc-200 ring-1 ring-zinc-800 active:bg-zinc-800"
+                className="flex h-10 shrink-0 items-center gap-1 rounded-xl border border-[#252B3B] bg-[#151924] px-3 text-xs font-semibold text-[#E2E8F0] active:bg-[#1E2436]"
               >
                 <ArrowLeft className="h-4 w-4" />
-                Режимы
+                Назад
               </button>
             )}
             <div className="no-scrollbar flex flex-1 gap-1.5 overflow-x-auto">
@@ -471,14 +471,14 @@ export function VoiceTab({
                     key={m.id}
                     type="button"
                     onClick={() => switchSub(m.id)}
-                    className={`flex-1 shrink-0 rounded-xl px-2.5 py-1.5 text-left transition active:scale-[0.98] ${
+                    className={`flex-1 shrink-0 rounded-xl px-3 py-1.5 text-left transition active:scale-[0.98] ${
                       active
-                        ? 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/50'
-                        : 'bg-zinc-900 text-zinc-400 active:bg-zinc-800'
+                        ? 'border border-[#F5A623]/50 bg-[#F5A623]/15 text-[#FCD34D]'
+                        : 'border border-[#252B3B] bg-[#151924] text-[#94A3B8] active:bg-[#1C2130]'
                     }`}
                   >
-                    <div className="text-[11px] font-bold whitespace-nowrap">{m.label}</div>
-                    <div className="text-[9px] whitespace-nowrap opacity-75">{m.sub}</div>
+                    <div className="text-xs font-bold whitespace-nowrap">{m.label}</div>
+                    <div className="text-[10px] whitespace-nowrap opacity-80">{m.sub}</div>
                   </button>
                 )
               })}
@@ -487,7 +487,7 @@ export function VoiceTab({
               type="button"
               onClick={cycleSpeed}
               title="Скорость речи"
-              className="flex h-10 w-9 shrink-0 items-center justify-center rounded-xl bg-zinc-900 font-mono text-[10px] font-bold text-zinc-300 ring-1 ring-zinc-800 active:bg-zinc-800"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#252B3B] bg-[#151924] font-mono text-[11px] font-bold text-[#E2E8F0] active:bg-[#1C2130]"
             >
               {settings.ttsSpeed}x
             </button>
@@ -498,7 +498,7 @@ export function VoiceTab({
                   disabled={generatingTopic}
                   onClick={() => void handleGenerateAiTopic()}
                   title="Свежая тема от ИИ (бесконечно)"
-                  className="flex h-10 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/30 active:bg-amber-500/25"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#F5A623]/40 bg-[#F5A623]/12 text-[#FCD34D] active:bg-[#F5A623]/25"
               >
                 {generatingTopic ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -510,7 +510,7 @@ export function VoiceTab({
                 type="button"
                 onClick={resetCurrentQuestion}
                 title="Следующий готовый вопрос"
-                className="flex h-10 w-9 shrink-0 items-center justify-center rounded-xl bg-zinc-900 text-zinc-300 ring-1 ring-zinc-800 active:bg-zinc-800"
+                className="flex h-10 w-9 shrink-0 items-center justify-center rounded-xl bg-[#151924] text-[#CBD5E1] ring-1 ring-[#252B3B] active:bg-[#1C2130]"
               >
                 <RefreshCw className="h-4 w-4" />
               </button>
@@ -525,26 +525,26 @@ export function VoiceTab({
         <div className="flex flex-1 flex-col justify-between gap-3 overflow-y-auto px-3.5 py-3.5">
           {activeShadowCard ? (
             <>
-              <div className="flex flex-1 flex-col justify-center rounded-3xl border border-zinc-800 bg-gradient-to-b from-zinc-900 to-zinc-950 p-5">
+              <div className="flex flex-1 flex-col justify-center rounded-3xl border border-[#252B3B] bg-gradient-to-b from-zinc-900 to-zinc-950 p-5">
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-300">
                     <Headphones className="h-3.5 w-3.5" />
                     A/B Shadowing ({(shadowIdx % shadowPool.length) + 1}/{shadowPool.length})
                   </span>
-                  <span className="font-mono text-[10px] text-zinc-500">0$ · локальный A/B</span>
+                  <span className="font-mono text-[10px] text-[#8B95A8]">0$ · локальный A/B</span>
                 </div>
 
                 <div className="mt-5">
                   <div className="text-xs font-bold text-amber-300">{activeShadowCard.en}</div>
                   {activeShadowCard.phonetic && (
-                    <div className="mt-0.5 font-mono text-xs text-zinc-400">
+                    <div className="mt-0.5 font-mono text-xs text-[#94A3B8]">
                       /{activeShadowCard.phonetic}/
                     </div>
                   )}
-                  <p className="mt-4 text-xl font-bold leading-snug text-zinc-50">
+                  <p className="mt-4 text-xl font-bold leading-snug text-[#F8FAFC]">
                     «{activeShadowCard.examples[0]}»
                   </p>
-                  <p className="mt-2.5 text-xs text-zinc-400">{activeShadowCard.ru}</p>
+                  <p className="mt-2.5 text-xs text-[#94A3B8]">{activeShadowCard.ru}</p>
                 </div>
 
                 {activeShadowCard.trap && (
@@ -578,7 +578,7 @@ export function VoiceTab({
                     className={`flex flex-col items-center justify-center rounded-2xl border py-3.5 active:scale-[0.98] ${
                       shadowTakeUrl
                         ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-200'
-                        : 'border-zinc-800 bg-zinc-900 text-zinc-600'
+                        : 'border-[#252B3B] bg-[#151924] text-zinc-600'
                     }`}
                   >
                     <div className="flex items-center gap-1.5 font-mono text-sm font-black">
@@ -637,7 +637,7 @@ export function VoiceTab({
                         setShadowTakeUrl(null)
                         setShadowIdx((i) => i + 1)
                       }}
-                      className="flex h-12 items-center gap-1 rounded-2xl bg-zinc-900 px-4 text-xs font-bold text-zinc-200 ring-1 ring-zinc-800 active:bg-zinc-800"
+                      className="flex h-12 items-center gap-1 rounded-2xl bg-[#151924] px-4 text-xs font-bold text-[#E2E8F0] ring-1 ring-[#252B3B] active:bg-[#1C2130]"
                     >
                       Дальше
                       <ChevronRight className="h-4 w-4" />
@@ -647,7 +647,7 @@ export function VoiceTab({
               </div>
             </>
           ) : (
-            <div className="p-6 text-center text-xs text-zinc-500">Нет карточек с примерами.</div>
+            <div className="p-6 text-center text-xs text-[#8B95A8]">Нет карточек с примерами.</div>
           )}
         </div>
       ) : (
@@ -657,7 +657,7 @@ export function VoiceTab({
             {messages.map((msg) => (
               <div key={msg.id} className="space-y-2">
                 {msg.role === 'interviewer' ? (
-                  <div className="max-w-[94%] rounded-2xl rounded-tl-md border border-zinc-800 bg-zinc-900 p-3.5 shadow-sm">
+                  <div className="max-w-[94%] rounded-2xl rounded-tl-md border border-[#252B3B] bg-[#151924] p-3.5 shadow-sm">
                     <div className="mb-1.5 flex items-center justify-between gap-2">
                       <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
                         {chatMode === 'saint-louis'
@@ -674,13 +674,13 @@ export function VoiceTab({
                           unlockAudioPlayback()
                           void speakEnglish(msg.text, settings)
                         }}
-                        className="flex items-center gap-1 rounded-lg bg-zinc-800 px-2.5 py-1 text-[11px] font-medium text-zinc-200 active:bg-zinc-700"
+                        className="flex items-center gap-1 rounded-lg bg-[#1C2130] px-2.5 py-1 text-[11px] font-medium text-[#E2E8F0] active:bg-zinc-700"
                       >
                         <Volume2 className="h-3.5 w-3.5 text-amber-400" />
                         Озвучить
                       </button>
                     </div>
-                    <p className="select-text text-[15px] leading-relaxed text-zinc-100">
+                    <p className="select-text text-[15px] leading-relaxed text-[#F8FAFC]">
                       {msg.text}
                     </p>
                   </div>
@@ -690,17 +690,17 @@ export function VoiceTab({
                       <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-amber-300/80">
                         Твой ответ
                       </div>
-                      <p className="select-text text-[15px] leading-relaxed text-zinc-100">
+                      <p className="select-text text-[15px] leading-relaxed text-[#F8FAFC]">
                         {msg.text}
                       </p>
                     </div>
 
                     {msg.feedback && (
-                      <div className="rounded-2xl border border-zinc-800 bg-zinc-900/95 p-3.5 text-sm">
-                        <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                      <div className="rounded-2xl border border-[#252B3B] bg-[#151924]/95 p-3.5 text-sm">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-[#94A3B8]">
                           Честный разбор
                         </div>
-                        <p className="mt-1 text-[13px] leading-relaxed text-zinc-200">
+                        <p className="mt-1 text-[13px] leading-relaxed text-[#E2E8F0]">
                           {msg.feedback.honestNote}
                         </p>
 
@@ -727,18 +727,18 @@ export function VoiceTab({
                               return (
                                 <div
                                   key={idx}
-                                  className="rounded-xl border border-zinc-800 bg-zinc-950 p-2.5"
+                                  className="rounded-xl border border-[#252B3B] bg-[#0E1119] p-2.5"
                                 >
                                   {u.original && (
-                                    <div className="text-[11px] text-zinc-500 line-through">
+                                    <div className="text-[11px] text-[#8B95A8] line-through">
                                       {u.original}
                                     </div>
                                   )}
                                   <div className="mt-0.5 select-text text-[13px] font-semibold text-emerald-300">
                                     {u.native}
                                   </div>
-                                  <div className="mt-0.5 text-xs text-zinc-400">
-                                    {u.ru} — <span className="text-zinc-500">{u.why}</span>
+                                  <div className="mt-0.5 text-xs text-[#94A3B8]">
+                                    {u.ru} — <span className="text-[#8B95A8]">{u.why}</span>
                                   </div>
                                   <div className="mt-2 flex items-center gap-2">
                                     <button
@@ -747,7 +747,7 @@ export function VoiceTab({
                                         unlockAudioPlayback()
                                         void speakEnglish(u.native, settings)
                                       }}
-                                      className="flex items-center gap-1 rounded-lg bg-zinc-800 px-2.5 py-1.5 text-[11px] text-zinc-200"
+                                      className="flex items-center gap-1 rounded-lg bg-[#1C2130] px-2.5 py-1.5 text-[11px] text-[#E2E8F0]"
                                     >
                                       <Volume2 className="h-3.5 w-3.5" />
                                       Слушать
@@ -787,7 +787,7 @@ export function VoiceTab({
 
             {/* Session Debrief Verdict Card */}
             {debrief && (
-              <div className="rounded-3xl border border-amber-500/40 bg-zinc-900 p-4">
+              <div className="rounded-3xl border border-amber-500/40 bg-[#151924] p-4">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold uppercase tracking-wider text-amber-300">
                     Итог сессии
@@ -796,7 +796,7 @@ export function VoiceTab({
                     Готовность: {debrief.readinessScore}%
                   </span>
                 </div>
-                <p className="mt-2 text-xs leading-relaxed text-zinc-100">{debrief.verdict}</p>
+                <p className="mt-2 text-xs leading-relaxed text-[#F8FAFC]">{debrief.verdict}</p>
                 {debrief.strengths.length > 0 && (
                   <div className="mt-2.5 space-y-1">
                     {debrief.strengths.map((s, i) => (
@@ -816,17 +816,17 @@ export function VoiceTab({
                   </div>
                 )}
                 {debrief.topPhrases?.length > 0 && (
-                  <div className="mt-3 space-y-1.5 border-t border-zinc-800 pt-2.5">
+                  <div className="mt-3 space-y-1.5 border-t border-[#252B3B] pt-2.5">
                     {debrief.topPhrases.map((p, i) => {
                       const saved = savedKeys[p.native.toLowerCase()]
                       return (
                         <div
                           key={i}
-                          className="flex items-center justify-between gap-2 rounded-xl bg-zinc-950 p-2"
+                          className="flex items-center justify-between gap-2 rounded-xl bg-[#0E1119] p-2"
                         >
                           <div className="min-w-0">
                             <div className="text-xs font-semibold text-emerald-300">{p.native}</div>
-                            <div className="text-[11px] text-zinc-400">{p.ru}</div>
+                            <div className="text-[11px] text-[#94A3B8]">{p.ru}</div>
                           </div>
                           <button
                             type="button"
@@ -851,7 +851,7 @@ export function VoiceTab({
                   type="button"
                   disabled={loadingHints}
                   onClick={() => void handleRequestHints()}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-xs font-medium text-zinc-400 active:bg-zinc-800 active:text-zinc-200"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#252B3B] bg-[#151924]/70 px-3 py-2 text-xs font-medium text-[#94A3B8] active:bg-[#1C2130] active:text-[#E2E8F0]"
                 >
                   {loadingHints ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-400" />
@@ -885,7 +885,7 @@ export function VoiceTab({
                   <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
                     Опоры для старта ответа (тап — озвучить)
                   </span>
-                  <button type="button" onClick={() => setHints(null)} className="text-zinc-500">
+                  <button type="button" onClick={() => setHints(null)} className="text-[#8B95A8]">
                     <X className="h-3.5 w-3.5" />
                   </button>
                 </div>
@@ -898,10 +898,10 @@ export function VoiceTab({
                         unlockAudioPlayback()
                         void speakEnglish(h.en, settings)
                       }}
-                      className="block w-full rounded-xl bg-zinc-950/80 px-3 py-2 text-left active:bg-zinc-900"
+                      className="block w-full rounded-xl bg-[#0E1119]/80 px-3 py-2 text-left active:bg-[#151924]"
                     >
                       <div className="text-xs font-semibold text-amber-200">{h.en}</div>
-                      <div className="text-[11px] text-zinc-400">{h.ru}</div>
+                      <div className="text-[11px] text-[#94A3B8]">{h.ru}</div>
                     </button>
                   ))}
                 </div>
@@ -909,7 +909,7 @@ export function VoiceTab({
             )}
 
             {busyStage && (
-              <div className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2.5 text-xs text-zinc-300">
+              <div className="flex items-center gap-2 rounded-xl border border-[#252B3B] bg-[#151924] px-3 py-2.5 text-xs text-[#CBD5E1]">
                 <Loader2 className="h-4 w-4 animate-spin text-amber-400" />
                 {busyStage}
               </div>
@@ -925,7 +925,7 @@ export function VoiceTab({
           </div>
 
           {/* Bottom studio recorder bar */}
-          <div className="shrink-0 border-t border-zinc-800/80 bg-zinc-950 px-3 py-2.5">
+          <div className="shrink-0 border-t border-[#252B3B]/80 bg-[#0E1119] px-3 py-2.5">
             {showKeyboard ? (
               <form
                 onSubmit={(e) => {
@@ -941,7 +941,7 @@ export function VoiceTab({
                 <button
                   type="button"
                   onClick={() => setShowKeyboard(false)}
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-zinc-900 text-zinc-300 ring-1 ring-zinc-800"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#151924] text-[#CBD5E1] ring-1 ring-[#252B3B]"
                 >
                   <Mic className="h-5 w-5" />
                 </button>
@@ -950,7 +950,7 @@ export function VoiceTab({
                   value={draftText}
                   onChange={(e) => setDraftText(e.target.value)}
                   placeholder="Напиши ответ по-английски (режим для метро)..."
-                  className="flex-1 resize-none rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-zinc-100 placeholder:text-zinc-500 focus:border-amber-500 focus:outline-none"
+                  className="flex-1 resize-none rounded-xl border border-[#252B3B] bg-[#151924] px-3 py-2 text-[#F8FAFC] placeholder:text-[#8B95A8] focus:border-amber-500 focus:outline-none"
                 />
                 <button
                   type="submit"
@@ -965,7 +965,7 @@ export function VoiceTab({
                 <button
                   type="button"
                   onClick={handleCancelRec}
-                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-zinc-900 text-zinc-400 ring-1 ring-zinc-800"
+                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#151924] text-[#94A3B8] ring-1 ring-[#252B3B]"
                 >
                   <X className="h-5 w-5" />
                 </button>
@@ -978,7 +978,7 @@ export function VoiceTab({
                     </span>
                     <span className="font-mono text-rose-200">{formatSec(elapsedSec)}</span>
                   </div>
-                  <div className="mt-1.5 flex h-2 items-center gap-0.5 overflow-hidden rounded-full bg-zinc-950/80 p-0.5">
+                  <div className="mt-1.5 flex h-2 items-center gap-0.5 overflow-hidden rounded-full bg-[#0E1119]/80 p-0.5">
                     {Array.from({ length: 16 }).map((_, i) => {
                       const threshold = (i + 1) / 16
                       const lit = vuLevel >= threshold * 0.85
@@ -988,7 +988,7 @@ export function VoiceTab({
                         <div
                           key={i}
                           className={`h-full flex-1 rounded-sm transition-opacity duration-75 ${
-                            lit ? color : 'bg-zinc-800'
+                            lit ? color : 'bg-[#1C2130]'
                           }`}
                         />
                       )
@@ -1011,7 +1011,7 @@ export function VoiceTab({
                   type="button"
                   onClick={() => setShowKeyboard(true)}
                   title="Режим текста"
-                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-zinc-900 text-zinc-400 ring-1 ring-zinc-800 active:bg-zinc-800"
+                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#151924] text-[#94A3B8] ring-1 ring-[#252B3B] active:bg-[#1C2130]"
                 >
                   <Keyboard className="h-5 w-5" />
                 </button>

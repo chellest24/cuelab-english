@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { ArrowLeft, ArrowRight, Award, Ear, Flame, Headphones, Mic } from 'lucide-react'
 import type {
   AppRoute,
@@ -25,7 +24,8 @@ interface VoiceHubProps {
   onUpdateSettings: (next: AppSettings) => void
   onUpdateIeltsDraft: (next: IeltsDraftState) => void
   onRecordIeltsHistory: (entry: IeltsHistoryEntry) => void
-  onNavigate: (route: AppRoute) => void
+  onNavigate: (route: AppRoute, options?: { replace?: boolean }) => void
+  onGoBack: (fallback: AppRoute) => void
   onSavePhrase: (phrase: {
     en: string
     ru: string
@@ -54,6 +54,7 @@ export function VoiceHub({
   onUpdateIeltsDraft,
   onRecordIeltsHistory,
   onNavigate,
+  onGoBack,
   onSavePhrase,
   onVoiceTurnCompleted,
   onIeltsCompleted,
@@ -61,10 +62,6 @@ export function VoiceHub({
   onOpenSettings,
   onNotify,
 }: VoiceHubProps) {
-  const [listenMode, setListenMode] = useState<'blind' | 'shadow'>(
-    routeSub === 'shadow' ? 'shadow' : 'blind',
-  )
-
   // 1. IELTS Speaking & Writing
   if (routeSub === 'ielts') {
     return (
@@ -80,34 +77,31 @@ export function VoiceHub({
         onIeltsCompleted={onIeltsCompleted}
         onOpenSettings={onOpenSettings}
         onNotify={onNotify}
-        onBack={() => onNavigate({ tab: 'voice' })}
+        onBack={() => onGoBack({ tab: 'voice' })}
       />
     )
   }
 
-  // 2. Listening + A/B Echo ($0 offline!)
+  // 2. Listening + A/B Echo ($0 offline!) — synced directly with routeSub, zero stale state
   if (routeSub === 'listen' || routeSub === 'shadow') {
-    const active = routeSub === 'shadow' ? 'shadow' : listenMode
+    const active = routeSub === 'shadow' ? 'shadow' : 'blind'
     return (
       <div className="flex h-full flex-col">
-        <div className="flex shrink-0 items-center gap-2 border-b border-zinc-800/80 bg-zinc-950/90 px-3 py-2.5">
+        <div className="flex shrink-0 items-center gap-2 border-b border-[#1E2332] bg-[#0B0D13]/95 px-3.5 py-2.5">
           <button
             type="button"
-            onClick={() => onNavigate({ tab: 'voice' })}
-            className="flex shrink-0 items-center gap-1 rounded-xl bg-zinc-900 px-2.5 py-2 text-xs font-semibold text-zinc-200 ring-1 ring-zinc-800 active:bg-zinc-800"
+            onClick={() => onGoBack({ tab: 'voice' })}
+            className="flex h-10 shrink-0 items-center gap-1 rounded-xl border border-[#252B3B] bg-[#151924] px-3 text-xs font-semibold text-[#E2E8F0] active:bg-[#1E2436]"
           >
             <ArrowLeft className="h-4 w-4" />
-            Режимы
+            Назад
           </button>
-          <div className="grid flex-1 grid-cols-2 gap-1 rounded-xl bg-zinc-900 p-1">
+          <div className="grid flex-1 grid-cols-2 gap-1 rounded-xl border border-[#1E2332] bg-[#121620] p-1">
             <button
               type="button"
-              onClick={() => {
-                setListenMode('blind')
-                onNavigate({ tab: 'voice', sub: 'listen' })
-              }}
-              className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-xs font-bold ${
-                active === 'blind' ? 'bg-amber-500 text-zinc-950' : 'text-zinc-400'
+              onClick={() => onNavigate({ tab: 'voice', sub: 'listen' }, { replace: true })}
+              className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-bold transition ${
+                active === 'blind' ? 'bg-[#F5A623] text-[#0B0D13]' : 'text-[#94A3B8]'
               }`}
             >
               <Ear className="h-3.5 w-3.5" />
@@ -115,12 +109,9 @@ export function VoiceHub({
             </button>
             <button
               type="button"
-              onClick={() => {
-                setListenMode('shadow')
-                onNavigate({ tab: 'voice', sub: 'shadow' })
-              }}
-              className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-xs font-bold ${
-                active === 'shadow' ? 'bg-amber-500 text-zinc-950' : 'text-zinc-400'
+              onClick={() => onNavigate({ tab: 'voice', sub: 'shadow' }, { replace: true })}
+              className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-bold transition ${
+                active === 'shadow' ? 'bg-[#F5A623] text-[#0B0D13]' : 'text-[#94A3B8]'
               }`}
             >
               <Headphones className="h-3.5 w-3.5" />
@@ -159,7 +150,7 @@ export function VoiceHub({
     )
   }
 
-  // 3. Direct voice sparring modes (Saint Louis / Sound Eng / Debate / Free Talk)
+  // 3. Direct voice sparring modes
   if (
     routeSub === 'saint-louis' ||
     routeSub === 'sound-eng' ||
@@ -175,7 +166,7 @@ export function VoiceHub({
       <VoiceTab
         routeSub={routeSub}
         allowedModes={allowedModes}
-        onBack={() => onNavigate({ tab: 'voice' })}
+        onBack={() => onGoBack({ tab: 'voice' })}
         sessions={sessions}
         cards={cards}
         settings={settings}
@@ -194,11 +185,13 @@ export function VoiceHub({
 
   // Clean 4-card launcher for #/voice
   return (
-    <div className="h-full space-y-3 overflow-y-auto px-3.5 py-4">
+    <div className="h-full space-y-3.5 overflow-y-auto px-4 py-4">
       <div>
-        <h1 className="text-lg font-extrabold text-zinc-50">Практика речи и слуха</h1>
-        <p className="mt-0.5 text-xs text-zinc-400">
-          Выбери режим под задачу — внутри сразу микрофон и разбор ошибок.
+        <h1 className="text-xl font-extrabold tracking-tight text-[#F8FAFC]">
+          Практика речи и слуха
+        </h1>
+        <p className="mt-1 text-sm text-[#94A3B8]">
+          Выбери режим — внутри сразу микрофон и разбор ошибок.
         </p>
       </div>
 
@@ -206,84 +199,86 @@ export function VoiceHub({
       <button
         type="button"
         onClick={() => onNavigate({ tab: 'voice', sub: 'saint-louis' })}
-        className="flex w-full items-center gap-3.5 rounded-3xl border border-zinc-800 bg-zinc-900 p-4 text-left transition active:scale-[0.99] active:bg-zinc-800/80"
+        className="flex w-full items-center gap-4 rounded-3xl border border-[#252B3B] bg-[#151924] p-4 text-left shadow-md shadow-black/20 transition active:scale-[0.99] active:bg-[#1C2130]"
       >
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-400">
+        <div className="flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl bg-[#F5A623]/15 text-[#F5A623]">
           <Mic className="h-6 w-6" />
         </div>
         <div className="min-w-0 flex-1">
-          <div className="text-base font-extrabold text-zinc-100">Saint Louis и Звукореж</div>
-          <p className="mt-1 text-xs leading-relaxed text-zinc-400">
-            Собеседование в Рим + объяснение микса, эквализации и студийного сетапа вслух.
+          <div className="text-base font-extrabold text-[#F8FAFC]">Saint Louis и Звукореж</div>
+          <p className="mt-1 text-sm leading-relaxed text-[#94A3B8]">
+            Собеседование в Рим + объяснение микса, эквализации и сетапа вслух.
           </p>
         </div>
-        <ArrowRight className="h-5 w-5 shrink-0 text-zinc-500" />
+        <ArrowRight className="h-5 w-5 shrink-0 text-[#64748B]" />
       </button>
 
       {/* 2. IELTS Speaking & Writing */}
       <button
         type="button"
         onClick={() => onNavigate({ tab: 'voice', sub: 'ielts', param: 'speaking' })}
-        className="flex w-full items-center gap-3.5 rounded-3xl border border-zinc-800 bg-zinc-900 p-4 text-left transition active:scale-[0.99] active:bg-zinc-800/80"
+        className="flex w-full items-center gap-4 rounded-3xl border border-[#252B3B] bg-[#151924] p-4 text-left shadow-md shadow-black/20 transition active:scale-[0.99] active:bg-[#1C2130]"
       >
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-sky-500/15 text-sky-400">
+        <div className="flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl bg-sky-500/15 text-sky-400">
           <Award className="h-6 w-6" />
         </div>
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span className="text-base font-extrabold text-zinc-100">IELTS Speaking & Writing</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-base font-extrabold text-[#F8FAFC]">IELTS Speaking & Writing</span>
             {latestBand !== undefined && (
-              <span className="rounded-full bg-sky-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-sky-300">
+              <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 font-mono text-[11px] font-bold text-sky-300">
                 Band {latestBand.toFixed(1)}
               </span>
             )}
           </div>
-          <p className="mt-1 text-xs leading-relaxed text-zinc-400">
-            Таймер Part 2 (2 мин), Writing Task 2 с офлайн-чеком и строгая оценка по баллам.
+          <p className="mt-1 text-sm leading-relaxed text-[#94A3B8]">
+            Таймер Part 2 (2 мин), Writing Task 2 и строгая оценка по баллам.
           </p>
         </div>
-        <ArrowRight className="h-5 w-5 shrink-0 text-zinc-500" />
+        <ArrowRight className="h-5 w-5 shrink-0 text-[#64748B]" />
       </button>
 
       {/* 3. Debate & Free Talk */}
       <button
         type="button"
         onClick={() => onNavigate({ tab: 'voice', sub: 'debate' })}
-        className="flex w-full items-center gap-3.5 rounded-3xl border border-zinc-800 bg-zinc-900 p-4 text-left transition active:scale-[0.99] active:bg-zinc-800/80"
+        className="flex w-full items-center gap-4 rounded-3xl border border-[#252B3B] bg-[#151924] p-4 text-left shadow-md shadow-black/20 transition active:scale-[0.99] active:bg-[#1C2130]"
       >
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-rose-500/15 text-rose-400">
+        <div className="flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl bg-rose-500/15 text-rose-400">
           <Flame className="h-6 w-6" />
         </div>
         <div className="min-w-0 flex-1">
-          <div className="text-base font-extrabold text-zinc-100">🔥 Спор, Тачки и Менталист</div>
-          <p className="mt-1 text-xs leading-relaxed text-zinc-400">
-            Жёсткие споры (аналог vs цифра, Reddit-срачи, пожар на площадке) и трёп про кино/тачки.
+          <div className="text-base font-extrabold text-[#F8FAFC]">
+            🔥 Спор, Тачки и Менталист
+          </div>
+          <p className="mt-1 text-sm leading-relaxed text-[#94A3B8]">
+            Споры (аналог vs цифра, Reddit, пожар на площадке) и свободный трёп.
           </p>
         </div>
-        <ArrowRight className="h-5 w-5 shrink-0 text-zinc-500" />
+        <ArrowRight className="h-5 w-5 shrink-0 text-[#64748B]" />
       </button>
 
       {/* 4. Blind Listening & A/B Echo ($0) */}
       <button
         type="button"
         onClick={() => onNavigate({ tab: 'voice', sub: 'listen' })}
-        className="flex w-full items-center gap-3.5 rounded-3xl border border-zinc-800 bg-zinc-900 p-4 text-left transition active:scale-[0.99] active:bg-zinc-800/80"
+        className="flex w-full items-center gap-4 rounded-3xl border border-[#252B3B] bg-[#151924] p-4 text-left shadow-md shadow-black/20 transition active:scale-[0.99] active:bg-[#1C2130]"
       >
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-400">
+        <div className="flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-400">
           <Ear className="h-6 w-6" />
         </div>
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span className="text-base font-extrabold text-zinc-100">Слух и A/B Эхо</span>
-            <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-base font-extrabold text-[#F8FAFC]">Слух и A/B Эхо</span>
+            <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[11px] font-bold text-emerald-300">
               0$
             </span>
           </div>
-          <p className="mt-1 text-xs leading-relaxed text-zinc-400">
+          <p className="mt-1 text-sm leading-relaxed text-[#94A3B8]">
             12 быстрых реплик без текста (Connected Speech) + запись себя против диктора.
           </p>
         </div>
-        <ArrowRight className="h-5 w-5 shrink-0 text-zinc-500" />
+        <ArrowRight className="h-5 w-5 shrink-0 text-[#64748B]" />
       </button>
     </div>
   )

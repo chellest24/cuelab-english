@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AppRoute, MainTab } from '../types'
 
 const VALID_TABS: ReadonlySet<string> = new Set(['plan', 'learn', 'voice'])
@@ -33,19 +33,47 @@ export function buildHashRoute(route: AppRoute): string {
   return `#/${segs.join('/')}`
 }
 
+/**
+ * Pure stack pop helper (testable in Node) so "Назад" always returns to the exact previous
+ * in-app screen instead of breaking iOS PWA history or dropping onto an unexpected hub.
+ */
+export function popRouteStack(
+  stack: string[],
+  currentHash: string,
+  fallback: AppRoute,
+): { nextStack: string[]; target: AppRoute } {
+  const nextStack = [...stack]
+  while (nextStack.length > 0 && nextStack[nextStack.length - 1] === currentHash) {
+    nextStack.pop()
+  }
+  const prevHash = nextStack.pop()
+  if (prevHash) {
+    return { nextStack, target: parseHashRoute(prevHash) }
+  }
+  return { nextStack: [], target: fallback }
+}
+
 export function useHashRoute(): {
   route: AppRoute
   navigate: (next: AppRoute, options?: { replace?: boolean }) => void
   goBack: (fallback: AppRoute) => void
 } {
   const [route, setRoute] = useState<AppRoute>(() => parseHashRoute(window.location.hash))
+  const stackRef = useRef<string[]>([buildHashRoute(parseHashRoute(window.location.hash))])
 
   useEffect(() => {
     if (!window.location.hash) {
-      window.history.replaceState(null, '', buildHashRoute({ tab: 'plan' }))
+      const initial = buildHashRoute({ tab: 'plan' })
+      window.history.replaceState(null, '', initial)
+      stackRef.current = [initial]
     }
     const onHashChange = () => {
-      setRoute(parseHashRoute(window.location.hash))
+      const parsed = parseHashRoute(window.location.hash)
+      const normalized = buildHashRoute(parsed)
+      if (stackRef.current[stackRef.current.length - 1] !== normalized) {
+        stackRef.current = [...stackRef.current.slice(-24), normalized]
+      }
+      setRoute(parsed)
     }
     window.addEventListener('hashchange', onHashChange)
     return () => window.removeEventListener('hashchange', onHashChange)
@@ -53,28 +81,34 @@ export function useHashRoute(): {
 
   const navigate = useCallback((next: AppRoute, options?: { replace?: boolean }) => {
     const targetHash = buildHashRoute(next)
+    const isRootTabSwitch = !next.sub && !next.param
+    if (options?.replace || isRootTabSwitch) {
+      window.history.replaceState(null, '', targetHash)
+      if (isRootTabSwitch) {
+        stackRef.current = [targetHash]
+      } else {
+        stackRef.current = [...stackRef.current.slice(0, -1), targetHash]
+      }
+      setRoute(next)
+      return
+    }
     if (window.location.hash === targetHash) {
       setRoute(next)
       return
     }
-    if (options?.replace) {
-      window.history.replaceState(null, '', targetHash)
-      setRoute(next)
-    } else {
-      window.location.hash = targetHash
-    }
+    stackRef.current = [...stackRef.current.slice(-24), targetHash]
+    window.history.pushState(null, '', targetHash)
+    setRoute(next)
   }, [])
 
-  const goBack = useCallback(
-    (fallback: AppRoute) => {
-      if (window.history.length > 1) {
-        window.history.back()
-      } else {
-        navigate(fallback, { replace: true })
-      }
-    },
-    [navigate],
-  )
+  const goBack = useCallback((fallback: AppRoute) => {
+    const currentHash = buildHashRoute(parseHashRoute(window.location.hash))
+    const { nextStack, target } = popRouteStack(stackRef.current, currentHash, fallback)
+    const targetHash = buildHashRoute(target)
+    stackRef.current = [...nextStack, targetHash]
+    window.history.replaceState(null, '', targetHash)
+    setRoute(target)
+  }, [])
 
   return { route, navigate, goBack }
 }

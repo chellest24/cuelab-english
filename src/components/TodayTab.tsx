@@ -183,52 +183,53 @@ export function TodayTab({
   const primaryGrammarStatus = primaryGrammar ? getTopicStatusLabel(primaryGrammar) : null
 
   const wordsDone = queueInfo.queue.length === 0 || today.reviews >= 10
-  const grammarDone = today.grammarAnswered >= 5 || (primaryGrammarStatus ? !primaryGrammarStatus.dueNow : false)
+  const grammarDone =
+    today.grammarAnswered >= 5 || (primaryGrammarStatus ? !primaryGrammarStatus.dueNow : false)
   const voiceDone = today.voiceTurns >= 3 || today.ieltsDrills >= 1
   const tasksDoneCount = [wordsDone, grammarDone, voiceDone].filter(Boolean).length
   const latestBand = ieltsHistory[0]?.overallBand ?? 5.0
 
   return (
-    <div className="h-full space-y-4 overflow-y-auto px-3.5 py-3.5">
-      {/* Compact, unmistakably clear Hero */}
-      <div className="rounded-3xl border border-zinc-800 bg-gradient-to-br from-zinc-900 via-zinc-900 to-zinc-950 p-4">
+    <div className="h-full space-y-4 overflow-y-auto px-4 py-4">
+      {/* Crisp Hero Card */}
+      <div className="rounded-3xl border border-[#252B3B] bg-gradient-to-br from-[#181D2B] via-[#151924] to-[#11141E] p-5 shadow-xl shadow-black/30">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-300">
-              <Flame className="h-3 w-3" />
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-[#F5A623]/15 px-3 py-1 text-xs font-bold text-[#FCD34D]">
+              <Flame className="h-3.5 w-3.5" />
               Saint Louis & IELTS
             </div>
-            <div className="mt-1.5 flex items-baseline gap-2">
-              <span className="font-mono text-3xl font-black text-zinc-50">
+            <div className="mt-2.5 flex items-baseline gap-2">
+              <span className="font-mono text-3xl font-black tracking-tight text-[#F8FAFC]">
                 {daysLeft !== null ? `${daysLeft} дн.` : '—'}
               </span>
-              <span className="text-xs text-zinc-400">до 1 февраля</span>
+              <span className="text-sm text-[#94A3B8]">до 1 февраля</span>
             </div>
           </div>
 
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-950/80 px-3 py-2 text-right">
-            <div className="text-[10px] font-semibold uppercase text-zinc-500">
-              {ieltsHistory.length > 0 ? 'IELTS Band' : 'Старт (DET 85)'}
+          <div className="rounded-2xl border border-[#252B3B] bg-[#0E1119] px-3.5 py-2.5 text-right">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-[#94A3B8]">
+              {ieltsHistory.length > 0 ? 'IELTS Band' : 'Старт DET 85'}
             </div>
-            <div className="font-mono text-xl font-black text-amber-400">
+            <div className="mt-0.5 font-mono text-xl font-black text-[#F5A623]">
               {latestBand.toFixed(1)}
-              <span className="text-xs font-normal text-zinc-500"> / 6.5</span>
+              <span className="text-xs font-medium text-[#64748B]"> / 6.5</span>
             </div>
           </div>
         </div>
 
         {/* Visual 3-step bar */}
-        <div className="mt-3.5">
+        <div className="mt-4">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-bold text-zinc-200">Сделано сегодня</span>
-            <span className="font-mono font-bold text-amber-300">{tasksDoneCount} из 3 задач</span>
+            <span className="font-bold text-[#E2E8F0]">Прогресс за сегодня</span>
+            <span className="font-mono font-bold text-[#FCD34D]">{tasksDoneCount} из 3</span>
           </div>
-          <div className="mt-1.5 grid grid-cols-3 gap-1.5">
+          <div className="mt-2 grid grid-cols-3 gap-2">
             {[wordsDone, grammarDone, voiceDone].map((done, i) => (
               <div
                 key={i}
                 className={`h-2 rounded-full transition-colors ${
-                  done ? 'bg-emerald-400' : 'bg-zinc-800'
+                  done ? 'bg-emerald-400' : 'bg-[#252B3B]'
                 }`}
               />
             ))}
@@ -239,56 +240,58 @@ export function TodayTab({
           <button
             type="button"
             onClick={onOpenSettings}
-            className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl bg-amber-500 py-2.5 text-xs font-bold text-zinc-950 active:scale-[0.99]"
+            className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#F5A623] py-3 text-xs font-extrabold text-[#0B0D13] shadow-md active:scale-[0.99]"
           >
             <KeyRound className="h-4 w-4" />
-            Вставить OpenAI API-ключ (для голоса, ИИ и видео)
+            Вставить OpenAI API-ключ (голос, ИИ, видео)
           </button>
         )}
       </div>
 
       {/* THE 3 OBVIOUS DAILY TASKS */}
       <div className="space-y-2.5">
-        <div className="px-1 text-[11px] font-bold uppercase tracking-wider text-zinc-500">
-          Твой план на сегодня (просто иди 1 → 2 → 3)
+        <div className="px-1 text-xs font-bold uppercase tracking-wider text-[#94A3B8]">
+          План на сегодня · просто иди 1 → 2 → 3
         </div>
 
         {/* Task 1: Words Game */}
         <button
           type="button"
           onClick={() => onNavigate({ tab: 'learn', sub: 'words' })}
-          className={`flex w-full items-center gap-3.5 rounded-3xl border p-4 text-left transition active:scale-[0.99] ${
+          className={`flex w-full items-center gap-3.5 rounded-3xl border p-4 text-left shadow-sm transition active:scale-[0.99] ${
             wordsDone
-              ? 'border-emerald-500/30 bg-emerald-500/5'
-              : 'border-zinc-800 bg-zinc-900 active:bg-zinc-800/80'
+              ? 'border-emerald-500/35 bg-emerald-500/8'
+              : 'border-[#252B3B] bg-[#151924] active:bg-[#1C2130]'
           }`}
         >
           <div
-            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${
-              wordsDone ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/15 text-amber-400'
+            className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${
+              wordsDone
+                ? 'bg-emerald-500/20 text-emerald-400'
+                : 'bg-[#F5A623]/15 text-[#F5A623]'
             }`}
           >
-            <Gamepad2 className="h-5 w-5" />
+            <Gamepad2 className="h-6 w-6" />
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <span className="text-sm font-extrabold text-zinc-100">1. Слова (Игра)</span>
+              <span className="text-[15px] font-extrabold text-[#F8FAFC]">1. Слова (Игра)</span>
               {wordsDone ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
                   <CheckCircle2 className="h-3 w-3" />
                   Сделано
                 </span>
               ) : (
-                <Circle className="h-3.5 w-3.5 text-zinc-600" />
+                <Circle className="h-4 w-4 text-[#475569]" />
               )}
             </div>
-            <div className="mt-1 text-xs text-zinc-400">
+            <div className="mt-1 text-sm text-[#94A3B8]">
               {wordsDone
                 ? `Пройдено сегодня: ${today.reviews} раундов`
-                : `Осталось ${queueInfo.queue.length} слов · квиз и сборка фраз`}
+                : `Осталось ${queueInfo.queue.length} слов · квиз и сборка`}
             </div>
           </div>
-          <ArrowRight className="h-5 w-5 shrink-0 text-zinc-500" />
+          <ArrowRight className="h-5 w-5 shrink-0 text-[#64748B]" />
         </button>
 
         {/* Task 2: Grammar / Teacher Topic */}
@@ -301,107 +304,101 @@ export function TodayTab({
                 : { tab: 'learn', sub: 'grammar' },
             )
           }
-          className={`flex w-full items-center gap-3.5 rounded-3xl border p-4 text-left transition active:scale-[0.99] ${
+          className={`flex w-full items-center gap-3.5 rounded-3xl border p-4 text-left shadow-sm transition active:scale-[0.99] ${
             grammarDone
-              ? 'border-emerald-500/30 bg-emerald-500/5'
-              : 'border-zinc-800 bg-zinc-900 active:bg-zinc-800/80'
+              ? 'border-emerald-500/35 bg-emerald-500/8'
+              : 'border-[#252B3B] bg-[#151924] active:bg-[#1C2130]'
           }`}
         >
-          <div
-            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${
-              grammarDone ? 'bg-emerald-500/20 text-emerald-400' : 'bg-emerald-500/15 text-emerald-400'
-            }`}
-          >
-            <GraduationCap className="h-5 w-5" />
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-400">
+            <GraduationCap className="h-6 w-6" />
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <span className="truncate text-sm font-extrabold text-zinc-100">
+              <span className="truncate text-[15px] font-extrabold text-[#F8FAFC]">
                 2. {primaryGrammar ? primaryGrammar.title : 'Тема от препода'}
               </span>
               {grammarDone ? (
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
                   <CheckCircle2 className="h-3 w-3" />
                   Сделано
                 </span>
               ) : (
-                <Circle className="h-3.5 w-3.5 shrink-0 text-zinc-600" />
+                <Circle className="h-4 w-4 shrink-0 text-[#475569]" />
               )}
             </div>
-            <div className="mt-1 text-xs text-zinc-400">
+            <div className="mt-1 text-sm text-[#94A3B8]">
               {primaryGrammarStatus
-                ? `Пройдено ${primaryGrammarStatus.pct}% · ${primaryGrammarStatus.text}`
-                : 'Открой шпаргалку и сделай 5 вопросов'}
+                ? `${primaryGrammarStatus.pct}% · ${primaryGrammarStatus.text}`
+                : 'Шпаргалка и практика'}
             </div>
           </div>
-          <ArrowRight className="h-5 w-5 shrink-0 text-zinc-500" />
+          <ArrowRight className="h-5 w-5 shrink-0 text-[#64748B]" />
         </button>
 
         {/* Task 3: Voice / IELTS */}
         <button
           type="button"
           onClick={() => onNavigate({ tab: 'voice' })}
-          className={`flex w-full items-center gap-3.5 rounded-3xl border p-4 text-left transition active:scale-[0.99] ${
+          className={`flex w-full items-center gap-3.5 rounded-3xl border p-4 text-left shadow-sm transition active:scale-[0.99] ${
             voiceDone
-              ? 'border-emerald-500/30 bg-emerald-500/5'
-              : 'border-zinc-800 bg-zinc-900 active:bg-zinc-800/80'
+              ? 'border-emerald-500/35 bg-emerald-500/8'
+              : 'border-[#252B3B] bg-[#151924] active:bg-[#1C2130]'
           }`}
         >
           <div
-            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${
-              voiceDone ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/15 text-rose-400'
+            className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${
+              voiceDone ? 'bg-emerald-500/20 text-emerald-400' : 'bg-indigo-500/15 text-indigo-400'
             }`}
           >
-            <Mic className="h-5 w-5" />
+            <Mic className="h-6 w-6" />
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <span className="text-sm font-extrabold text-zinc-100">3. Голос или IELTS</span>
+              <span className="text-[15px] font-extrabold text-[#F8FAFC]">3. Голос или IELTS</span>
               {voiceDone ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
                   <CheckCircle2 className="h-3 w-3" />
                   Сделано
                 </span>
               ) : (
-                <span className="font-mono text-[11px] font-bold text-zinc-400">
+                <span className="font-mono text-xs font-bold text-[#94A3B8]">
                   {today.voiceTurns}/3
                 </span>
               )}
             </div>
-            <div className="mt-1 text-xs text-zinc-400">
+            <div className="mt-1 text-sm text-[#94A3B8]">
               {voiceDone
                 ? `Ответов голосом: ${today.voiceTurns} · IELTS: ${today.ieltsDrills}`
-                : 'Сделай 3 ответа вслух (Saint Louis, спор или IELTS)'}
+                : '3 ответа вслух (Saint Louis, спор или IELTS)'}
             </div>
           </div>
-          <ArrowRight className="h-5 w-5 shrink-0 text-zinc-500" />
+          <ArrowRight className="h-5 w-5 shrink-0 text-[#64748B]" />
         </button>
       </div>
 
-      {/* CLEAR PROGRESS & NEXT REVIEWS PANEL ("Что сделал и когда повтор") */}
-      <div className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-4">
-        <div className="flex items-center gap-2 text-xs font-extrabold text-zinc-100">
-          <CalendarClock className="h-4 w-4 text-amber-400" />
+      {/* CLEAR PROGRESS & NEXT REVIEWS PANEL */}
+      <div className="rounded-3xl border border-[#252B3B] bg-[#151924] p-4 shadow-sm">
+        <div className="flex items-center gap-2 text-sm font-extrabold text-[#F8FAFC]">
+          <CalendarClock className="h-4 w-4 text-[#F5A623]" />
           Что уже выучил и когда повтор
         </div>
 
-        {/* Words summary row */}
         <button
           type="button"
           onClick={() => onNavigate({ tab: 'learn', sub: 'words' })}
-          className="mt-3 flex w-full items-center justify-between rounded-2xl bg-zinc-950 p-3 text-left ring-1 ring-zinc-800/80 active:bg-zinc-900"
+          className="mt-3 flex w-full items-center justify-between rounded-2xl border border-[#22283A] bg-[#0E1119] p-3.5 text-left active:bg-[#1C2130]"
         >
           <div>
-            <div className="text-xs font-bold text-zinc-200">
+            <div className="text-sm font-bold text-[#F1F5F9]">
               Слова: выучено {masteredWords} · в работе {inProgressWords}
             </div>
-            <div className="mt-0.5 text-[11px] text-amber-300">{earliestWordReview}</div>
+            <div className="mt-0.5 text-xs font-medium text-[#FCD34D]">{earliestWordReview}</div>
           </div>
-          <ArrowRight className="h-4 w-4 shrink-0 text-zinc-500" />
+          <ArrowRight className="h-4 w-4 shrink-0 text-[#64748B]" />
         </button>
 
-        {/* Grammar topics status rows */}
-        <div className="mt-2 space-y-2">
+        <div className="mt-2.5 space-y-2">
           {grammarTopics.map((t) => {
             const st = getTopicStatusLabel(t)
             return (
@@ -409,23 +406,23 @@ export function TodayTab({
                 key={t.id}
                 type="button"
                 onClick={() => onNavigate({ tab: 'learn', sub: 'grammar', param: t.id })}
-                className="flex w-full items-center justify-between gap-2 rounded-2xl bg-zinc-950 p-3 text-left ring-1 ring-zinc-800/80 active:bg-zinc-900"
+                className="flex w-full items-center justify-between gap-2 rounded-2xl border border-[#22283A] bg-[#0E1119] p-3.5 text-left active:bg-[#1C2130]"
               >
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-xs font-bold text-zinc-200">{t.title}</div>
+                  <div className="truncate text-sm font-bold text-[#F1F5F9]">{t.title}</div>
                   <div
-                    className={`mt-0.5 text-[11px] ${
+                    className={`mt-0.5 text-xs font-medium ${
                       t.wrongIds.length > 0
                         ? 'text-rose-300'
                         : st.dueNow
-                          ? 'text-amber-300'
+                          ? 'text-[#FCD34D]'
                           : 'text-emerald-300'
                     }`}
                   >
                     {st.pct}% · {st.text}
                   </div>
                 </div>
-                <ArrowRight className="h-4 w-4 shrink-0 text-zinc-500" />
+                <ArrowRight className="h-4 w-4 shrink-0 text-[#64748B]" />
               </button>
             )
           })}
@@ -433,11 +430,11 @@ export function TodayTab({
       </div>
 
       {/* Compact Voice Capsule До/После */}
-      <div className="rounded-3xl border border-zinc-800 bg-zinc-900/70 p-4">
-        <div className="flex items-center justify-between gap-2">
+      <div className="rounded-3xl border border-[#252B3B] bg-[#151924] p-4 shadow-sm">
+        <div className="flex items-center justify-between gap-3">
           <div>
-            <div className="text-xs font-bold text-zinc-200">Запись голоса (До / После)</div>
-            <div className="text-[11px] text-zinc-400">
+            <div className="text-sm font-bold text-[#F8FAFC]">Запись голоса (До / После)</div>
+            <div className="mt-0.5 text-xs text-[#94A3B8]">
               Записывай 30 сек раз в неделю — сам услышишь прогресс.
             </div>
           </div>
@@ -445,7 +442,7 @@ export function TodayTab({
             <button
               type="button"
               onClick={() => void stopCapsule()}
-              className="flex shrink-0 items-center gap-1.5 rounded-xl bg-rose-500 px-3 py-2 text-xs font-bold text-white"
+              className="flex shrink-0 items-center gap-1.5 rounded-xl bg-rose-500 px-3.5 py-2 text-xs font-extrabold text-white"
             >
               <Square className="h-3.5 w-3.5 fill-current" />
               {capsuleSec}s
@@ -454,7 +451,7 @@ export function TodayTab({
             <button
               type="button"
               onClick={() => void startCapsule()}
-              className="flex shrink-0 items-center gap-1.5 rounded-xl bg-amber-500/15 px-3 py-2 text-xs font-bold text-amber-300 ring-1 ring-amber-500/30"
+              className="flex shrink-0 items-center gap-1.5 rounded-xl border border-[#F5A623]/40 bg-[#F5A623]/12 px-3.5 py-2 text-xs font-bold text-[#FCD34D]"
             >
               <Mic className="h-3.5 w-3.5" />
               Записать
@@ -463,29 +460,29 @@ export function TodayTab({
         </div>
 
         {voiceCapsules.length > 0 && (
-          <div className="mt-3 space-y-1.5">
+          <div className="mt-3 space-y-2">
             {voiceCapsules.slice(0, 3).map((cap) => (
               <div
                 key={cap.id}
-                className="flex items-center justify-between gap-2 rounded-xl bg-zinc-950 px-3 py-2"
+                className="flex items-center justify-between gap-2 rounded-xl border border-[#22283A] bg-[#0E1119] px-3.5 py-2.5"
               >
                 <button
                   type="button"
                   onClick={() => playCapsule(cap.audioBlob)}
-                  className="flex flex-1 items-center gap-2 text-left text-xs text-zinc-200"
+                  className="flex flex-1 items-center gap-2 text-left text-xs text-[#F1F5F9]"
                 >
                   <Play className="h-3.5 w-3.5 fill-current text-emerald-400" />
                   <span className="truncate font-semibold">{cap.label}</span>
-                  <span className="font-mono text-[10px] text-zinc-500">{cap.durationSec}s</span>
+                  <span className="font-mono text-xs text-[#64748B]">{cap.durationSec}s</span>
                 </button>
                 <button
                   type="button"
                   onClick={() =>
                     onUpdateVoiceCapsules(voiceCapsules.filter((x) => x.id !== cap.id))
                   }
-                  className="p-1 text-zinc-600 active:text-rose-400"
+                  className="p-1 text-[#64748B] active:text-rose-400"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
+                  <Trash2 className="h-4 w-4" />
                 </button>
               </div>
             ))}

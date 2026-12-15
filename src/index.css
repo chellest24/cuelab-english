@@ -5,10 +5,17 @@
   body,
   #root {
     height: 100%;
-    background-color: #09090b;
-    color: #f4f4f5;
+    background-color: #0b0d13;
+    color: #f4f6fb;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior-y: none;
+  }
+
+  .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   }
 
   input,

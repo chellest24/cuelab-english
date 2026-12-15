@@ -42,7 +42,7 @@ interface ContentTabProps {
   packs: ContentPack[]
   settings: AppSettings
   onUpdatePacks: (next: ContentPack[]) => void
-  onNavigate: (route: AppRoute) => void
+  onNavigate: (route: AppRoute, options?: { replace?: boolean }) => void
   onStartVoiceTopic: (prompt: string) => void
   onSavePhrase: (phrase: {
     en: string
@@ -90,9 +90,9 @@ export function ContentTab({
   onNotify,
   onBack,
 }: ContentTabProps) {
-  const [subTab, setSubTab] = useState<'analyze' | 'watch'>(
-    routeParam === 'watch' ? 'watch' : 'analyze',
-  )
+  // Always derived cleanly from routeParam — zero desync with browser/app back!
+  const subTab: 'analyze' | 'watch' = routeParam === 'watch' ? 'watch' : 'analyze'
+
   const [urlOrTitle, setUrlOrTitle] = useState('')
   const [resolvedTitle, setResolvedTitle] = useState<string | null>(null)
   const [urlNotice, setUrlNotice] = useState<string | null>(null)
@@ -163,13 +163,11 @@ export function ContentTab({
     setUrlNotice(null)
     setResolvedTitle(null)
 
-    // Plain title / episode (e.g. "The Mentalist S01E02" or "Throttle House Porsche GT3")
     if (!looksLikeUrl(query)) {
       await buildPackByTitle(query)
       return
     }
 
-    // URL flow: resolve real title via noembed + optional exact transcript via Supadata
     setBusy('Читаю ссылку и ищу субтитры...')
     try {
       const normalizedUrl = query.startsWith('http') ? query : `https://${query}`
@@ -204,7 +202,6 @@ export function ContentTab({
         return
       }
 
-      // Honest fallback when YouTube blocks browser CORS and no Supadata transcript came back
       setUrlNotice(
         resolved.notice ??
           'YouTube не отдаёт субтитры напрямую в браузер. Выбери разбор по теме видео или вставь текст расшифровки.',
@@ -288,7 +285,7 @@ export function ContentTab({
     })
     setSavedSet((prev) => ({ ...prev, [phrase.en.toLowerCase()]: true }))
     if (!silent) {
-      onNotify(added ? 'success' : 'info', added ? 'Добавлено в Мои слова' : 'Уже есть в словах')
+      onNotify(added ? 'success' : 'info', added ? 'Добавлено в Словарь' : 'Уже есть в словах')
     }
     return added
   }
@@ -304,7 +301,7 @@ export function ContentTab({
   const deletePack = (id: string) => {
     onUpdatePacks(packs.filter((p) => p.id !== id))
     if (activePack?.id === id) {
-      onNavigate({ tab: 'learn', sub: 'video' })
+      onNavigate({ tab: 'learn', sub: 'video' }, { replace: true })
     }
     onNotify('info', 'Разбор удалён')
   }
@@ -323,26 +320,26 @@ export function ContentTab({
     const isSaved = phrase ? savedSet[phrase.en.toLowerCase()] : false
 
     return (
-      <div className="flex h-full flex-col px-3.5 py-3">
-        <div className="flex shrink-0 items-center justify-between gap-2 pb-2.5">
+      <div className="flex h-full flex-col px-4 py-3.5">
+        <div className="flex shrink-0 items-center justify-between gap-2 pb-3">
           <button
             type="button"
-            onClick={() => onNavigate({ tab: 'learn', sub: 'video' })}
-            className="flex items-center gap-1 rounded-xl bg-zinc-900 px-3 py-2 text-xs font-semibold text-zinc-200 ring-1 ring-zinc-800 active:bg-zinc-800"
+            onClick={() => onNavigate({ tab: 'learn', sub: 'video' }, { replace: true })}
+            className="flex h-10 items-center gap-1 rounded-xl border border-[#252B3B] bg-[#151924] px-3 text-xs font-semibold text-[#E2E8F0] active:bg-[#1E2436]"
           >
             <ArrowLeft className="h-4 w-4" />
             К видео
           </button>
           <div className="min-w-0 flex-1 text-center">
-            <div className="truncate text-xs font-bold text-zinc-100">{activePack.title}</div>
-            <div className="font-mono text-[10px] text-amber-400">
+            <div className="truncate text-sm font-extrabold text-[#F8FAFC]">{activePack.title}</div>
+            <div className="font-mono text-xs text-[#FCD34D]">
               {packViewMode === 'drill' ? `Фраза ${safeIdx + 1} / ${total}` : `Список (${total})`}
             </div>
           </div>
           <button
             type="button"
             onClick={() => setPackViewMode((m) => (m === 'drill' ? 'list' : 'drill'))}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-zinc-900 text-zinc-200 ring-1 ring-zinc-800"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#252B3B] bg-[#151924] text-[#E2E8F0]"
             title="Переключить вид"
           >
             {packViewMode === 'drill' ? <List className="h-4 w-4" /> : <Play className="h-4 w-4" />}
@@ -351,21 +348,21 @@ export function ContentTab({
 
         {packViewMode === 'drill' ? (
           <>
-            <div className="h-1.5 w-full shrink-0 overflow-hidden rounded-full bg-zinc-900">
+            <div className="h-2 w-full shrink-0 overflow-hidden rounded-full bg-[#1C2130]">
               <div
-                className="h-full bg-amber-500 transition-all"
+                className="h-full rounded-full bg-[#F5A623] transition-all"
                 style={{ width: `${((safeIdx + 1) / total) * 100}%` }}
               />
             </div>
 
             {phrase && (
-              <div className="mt-3 flex min-h-0 flex-1 flex-col gap-3">
+              <div className="mt-3.5 flex min-h-0 flex-1 flex-col gap-3">
                 <div
                   key={`${activePack.id}-${safeIdx}`}
-                  className="animate-card-in flex min-h-0 flex-1 flex-col justify-between overflow-y-auto rounded-3xl border border-zinc-800 bg-gradient-to-b from-zinc-900 to-zinc-950 p-5"
+                  className="animate-card-in flex min-h-0 flex-1 flex-col justify-between overflow-y-auto rounded-3xl border border-[#252B3B] bg-[#151924] p-5 shadow-xl shadow-black/30"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 font-mono text-[11px] font-bold text-amber-300">
+                    <span className="rounded-full bg-indigo-500/15 px-3 py-1 font-mono text-xs font-bold text-indigo-300">
                       {phrase.level}
                     </span>
                     <button
@@ -374,15 +371,15 @@ export function ContentTab({
                         unlockAudioPlayback()
                         void speakEnglish(phrase.en, settings)
                       }}
-                      className="flex items-center gap-1 rounded-xl bg-zinc-800 px-3 py-1.5 text-xs font-semibold text-zinc-200"
+                      className="flex items-center gap-1.5 rounded-xl border border-[#252B3B] bg-[#1C2130] px-3 py-1.5 text-xs font-semibold text-[#F1F5F9]"
                     >
-                      <Volume2 className="h-4 w-4 text-amber-400" />
+                      <Volume2 className="h-4 w-4 text-[#F5A623]" />
                       Слушать
                     </button>
                   </div>
 
                   <div className="my-auto py-4">
-                    <div className="select-text text-2xl font-extrabold text-zinc-50">
+                    <div className="select-text text-2xl font-extrabold text-[#F8FAFC]">
                       {phrase.en}
                     </div>
 
@@ -393,9 +390,9 @@ export function ContentTab({
                           unlockAudioPlayback()
                           void speakEnglish(phrase.quote, settings)
                         }}
-                        className="mt-4 block w-full rounded-2xl border border-zinc-800 bg-zinc-950/80 p-3.5 text-left text-xs leading-relaxed text-zinc-300 active:bg-zinc-900"
+                        className="mt-4 block w-full rounded-2xl border border-[#22283A] bg-[#0E1119] p-4 text-left text-sm leading-relaxed text-[#CBD5E1] active:bg-[#1C2130]"
                       >
-                        <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                        <div className="mb-1 text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
                           Контекст (тап — озвучить)
                         </div>
                         «{phrase.quote}»
@@ -403,15 +400,15 @@ export function ContentTab({
                     )}
 
                     {showAnswer ? (
-                      <div className="mt-4 space-y-2 border-t border-zinc-800 pt-4">
+                      <div className="mt-4 space-y-2 border-t border-[#252B3B] pt-4">
                         <div className="text-lg font-extrabold text-emerald-300">{phrase.ru}</div>
-                        <p className="text-xs leading-relaxed text-zinc-400">{phrase.nuance}</p>
+                        <p className="text-sm leading-relaxed text-[#CBD5E1]">{phrase.nuance}</p>
                       </div>
                     ) : (
                       <button
                         type="button"
                         onClick={() => setShowAnswer(true)}
-                        className="mt-5 w-full rounded-2xl border border-dashed border-zinc-700 py-3.5 text-xs font-bold text-zinc-300 active:bg-zinc-800"
+                        className="mt-5 w-full rounded-2xl border border-dashed border-[#343C54] py-3.5 text-sm font-bold text-[#E2E8F0] active:bg-[#1C2130]"
                       >
                         Показать перевод
                       </button>
@@ -427,7 +424,7 @@ export function ContentTab({
                       setDrillIdx((i) => Math.max(0, i - 1))
                       setShowAnswer(false)
                     }}
-                    className="flex h-12 w-12 items-center justify-center rounded-2xl bg-zinc-900 text-zinc-300 ring-1 ring-zinc-800 disabled:opacity-30"
+                    className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[#252B3B] bg-[#151924] text-[#CBD5E1] disabled:opacity-30"
                   >
                     <ChevronLeft className="h-5 w-5" />
                   </button>
@@ -436,10 +433,10 @@ export function ContentTab({
                     type="button"
                     disabled={isSaved}
                     onClick={() => saveOneToWords(phrase, activePack.title)}
-                    className={`flex h-12 flex-1 items-center justify-center gap-1.5 rounded-2xl text-xs font-bold ${
+                    className={`flex h-12 flex-1 items-center justify-center gap-1.5 rounded-2xl text-xs font-extrabold ${
                       isSaved
                         ? 'bg-emerald-500/20 text-emerald-300'
-                        : 'bg-zinc-800 text-amber-300 active:bg-zinc-700'
+                        : 'border border-[#252B3B] bg-[#1C2130] text-[#FCD34D] active:bg-[#252B3B]'
                     }`}
                   >
                     {isSaved ? (
@@ -448,7 +445,7 @@ export function ContentTab({
                       </>
                     ) : (
                       <>
-                        <Plus className="h-4 w-4" />В Мои слова
+                        <Plus className="h-4 w-4" />В Словарь
                       </>
                     )}
                   </button>
@@ -467,10 +464,10 @@ export function ContentTab({
                         )
                         onContentDrillCompleted()
                         onNotify('success', 'Разбор пройден — включай видео с EN-сабами!')
-                        onNavigate({ tab: 'learn', sub: 'video' })
+                        onNavigate({ tab: 'learn', sub: 'video' }, { replace: true })
                       }
                     }}
-                    className="flex h-12 items-center gap-1 rounded-2xl bg-amber-500 px-4 text-xs font-bold text-zinc-950 active:scale-[0.98]"
+                    className="flex h-12 items-center gap-1 rounded-2xl bg-[#F5A623] px-4 text-xs font-extrabold text-[#0B0D13] active:scale-[0.98]"
                   >
                     {safeIdx + 1 < total ? (
                       <>
@@ -486,59 +483,62 @@ export function ContentTab({
             )}
           </>
         ) : (
-          <div className="flex min-h-0 flex-1 flex-col gap-2">
+          <div className="flex min-h-0 flex-1 flex-col gap-2.5">
             <div className="flex justify-end">
               <button
                 type="button"
                 onClick={() => saveAllPack(activePack)}
-                className="rounded-xl bg-amber-500/15 px-3 py-1.5 text-xs font-bold text-amber-300"
+                className="rounded-xl border border-[#F5A623]/40 bg-[#F5A623]/12 px-3.5 py-2 text-xs font-bold text-[#FCD34D]"
               >
-                + Забрать все ({total}) в Мои слова
+                + Забрать все ({total}) в Словарь
               </button>
             </div>
-            <div className="flex-1 space-y-2 overflow-y-auto pb-2">
+            <div className="flex-1 space-y-2.5 overflow-y-auto pb-2">
               {activePack.phrases.map((p, i) => {
                 const saved = savedSet[p.en.toLowerCase()]
                 return (
-                  <div key={i} className="rounded-2xl border border-zinc-800 bg-zinc-900 p-3">
+                  <div
+                    key={i}
+                    className="rounded-2xl border border-[#252B3B] bg-[#151924] p-3.5"
+                  >
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-sm font-bold text-zinc-100">{p.en}</span>
-                          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-amber-300">
+                        <div className="flex items-center gap-2">
+                          <span className="text-[15px] font-bold text-[#F8FAFC]">{p.en}</span>
+                          <span className="rounded-md bg-indigo-500/15 px-1.5 py-0.5 font-mono text-[11px] font-bold text-indigo-300">
                             {p.level}
                           </span>
                         </div>
-                        <div className="mt-0.5 text-xs font-medium text-emerald-300">{p.ru}</div>
+                        <div className="mt-0.5 text-sm font-medium text-emerald-300">{p.ru}</div>
                       </div>
-                      <div className="flex shrink-0 gap-1">
+                      <div className="flex shrink-0 gap-1.5">
                         <button
                           type="button"
                           onClick={() => {
                             unlockAudioPlayback()
                             void speakEnglish(p.en, settings)
                           }}
-                          className="rounded-lg bg-zinc-800 p-2 text-zinc-300"
+                          className="rounded-xl bg-[#1C2130] p-2 text-[#CBD5E1]"
                         >
-                          <Volume2 className="h-3.5 w-3.5" />
+                          <Volume2 className="h-4 w-4" />
                         </button>
                         <button
                           type="button"
                           disabled={saved}
                           onClick={() => saveOneToWords(p, activePack.title)}
-                          className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold ${
+                          className={`rounded-xl px-2.5 py-1.5 text-xs font-bold ${
                             saved
                               ? 'bg-emerald-500/20 text-emerald-300'
-                              : 'bg-amber-500/20 text-amber-300'
+                              : 'bg-[#F5A623]/15 text-[#FCD34D]'
                           }`}
                         >
                           {saved ? '✓' : '+ Слова'}
                         </button>
                       </div>
                     </div>
-                    <p className="mt-1.5 text-[11px] text-zinc-400">{p.nuance}</p>
+                    <p className="mt-2 text-xs leading-relaxed text-[#94A3B8]">{p.nuance}</p>
                     {p.quote && (
-                      <div className="mt-1.5 rounded-lg bg-zinc-950/70 px-2.5 py-1.5 text-[11px] italic text-zinc-400">
+                      <div className="mt-2 rounded-xl border border-[#22283A] bg-[#0E1119] px-3 py-2 text-xs italic text-[#CBD5E1]">
                         «{p.quote}»
                       </div>
                     )}
@@ -554,22 +554,22 @@ export function ContentTab({
 
   return (
     <div className="flex h-full flex-col">
-      {/* Clean top bar: Back + 2 clear toggles */}
-      <div className="flex shrink-0 items-center gap-2 border-b border-zinc-800/80 bg-zinc-950/90 px-3 py-2.5">
+      {/* Clean top bar: Back + 2 clear toggles synced with route */}
+      <div className="flex shrink-0 items-center gap-2 border-b border-[#1E2332] bg-[#0B0D13]/95 px-3.5 py-2.5">
         <button
           type="button"
           onClick={onBack}
-          className="flex shrink-0 items-center gap-1 rounded-xl bg-zinc-900 px-2.5 py-2 text-xs font-semibold text-zinc-200 ring-1 ring-zinc-800 active:bg-zinc-800"
+          className="flex h-10 shrink-0 items-center gap-1 rounded-xl border border-[#252B3B] bg-[#151924] px-3 text-xs font-semibold text-[#E2E8F0] active:bg-[#1E2436]"
         >
           <ArrowLeft className="h-4 w-4" />
           Назад
         </button>
-        <div className="grid flex-1 grid-cols-2 gap-1 rounded-xl bg-zinc-900 p-1">
+        <div className="grid flex-1 grid-cols-2 gap-1 rounded-xl border border-[#1E2332] bg-[#121620] p-1">
           <button
             type="button"
-            onClick={() => setSubTab('analyze')}
+            onClick={() => onNavigate({ tab: 'learn', sub: 'video' }, { replace: true })}
             className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-bold transition ${
-              subTab === 'analyze' ? 'bg-amber-500 text-zinc-950' : 'text-zinc-400'
+              subTab === 'analyze' ? 'bg-[#F5A623] text-[#0B0D13]' : 'text-[#94A3B8]'
             }`}
           >
             <Film className="h-3.5 w-3.5" />
@@ -577,9 +577,11 @@ export function ContentTab({
           </button>
           <button
             type="button"
-            onClick={() => setSubTab('watch')}
+            onClick={() =>
+              onNavigate({ tab: 'learn', sub: 'video', param: 'watch' }, { replace: true })
+            }
             className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-bold transition ${
-              subTab === 'watch' ? 'bg-amber-500 text-zinc-950' : 'text-zinc-400'
+              subTab === 'watch' ? 'bg-[#F5A623] text-[#0B0D13]' : 'text-[#94A3B8]'
             }`}
           >
             <Compass className="h-3.5 w-3.5" />
@@ -590,16 +592,18 @@ export function ContentTab({
 
       {/* TAB 1: URL / EPISODE ANALYZER */}
       {subTab === 'analyze' && (
-        <div className="flex-1 space-y-4 overflow-y-auto px-3.5 py-3.5">
-          <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-4">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-500/15 text-violet-400">
+        <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
+          <div className="rounded-3xl border border-[#252B3B] bg-[#151924] p-4 shadow-md shadow-black/20">
+            <div className="flex items-center gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-indigo-500/15 text-indigo-400">
                 <Link2 className="h-5 w-5" />
               </div>
               <div>
-                <h2 className="text-sm font-bold text-zinc-100">Вставь ссылку или название</h2>
-                <p className="text-[11px] text-zinc-400">
-                  Без .srt файлов. Вставь ссылку на YouTube или название серии «Менталиста».
+                <h2 className="text-[15px] font-extrabold text-[#F8FAFC]">
+                  Вставь ссылку или название
+                </h2>
+                <p className="text-xs text-[#94A3B8]">
+                  YouTube URL или серия «Менталиста» — без .srt.
                 </p>
               </div>
             </div>
@@ -612,14 +616,14 @@ export function ContentTab({
                 setUrlNotice(null)
               }}
               placeholder="https://youtube.com/watch?v=... или The Mentalist S01E02"
-              className="mt-3 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-3 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-amber-500 focus:outline-none"
+              className="mt-3.5 w-full rounded-xl border border-[#252B3B] bg-[#0E1119] px-3.5 py-3 text-sm text-[#F8FAFC] placeholder:text-[#64748B] focus:border-[#F5A623] focus:outline-none"
             />
 
             <button
               type="button"
               disabled={!!busy || !urlOrTitle.trim()}
               onClick={() => void handleAnalyzeUrlOrTitle()}
-              className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-2xl bg-amber-500 py-3 text-sm font-bold text-zinc-950 active:scale-[0.99] disabled:opacity-40"
+              className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#F5A623] py-3.5 text-sm font-extrabold text-[#0B0D13] shadow-md active:scale-[0.99] disabled:opacity-40"
             >
               {busy ? (
                 <>
@@ -634,17 +638,16 @@ export function ContentTab({
               )}
             </button>
 
-            {/* Honest URL fallback box when YouTube blocks browser CORS */}
             {resolvedTitle && urlNotice && (
-              <div className="mt-3 space-y-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/8 p-3.5">
-                <div className="text-xs font-bold text-zinc-100">Видео: {resolvedTitle}</div>
-                <p className="text-[11px] leading-relaxed text-amber-100/90">{urlNotice}</p>
+              <div className="mt-3.5 space-y-2.5 rounded-2xl border border-[#F5A623]/35 bg-[#F5A623]/10 p-3.5">
+                <div className="text-sm font-bold text-[#F8FAFC]">Видео: {resolvedTitle}</div>
+                <p className="text-xs leading-relaxed text-[#FDE68A]">{urlNotice}</p>
                 <div className="grid grid-cols-1 gap-2">
                   <button
                     type="button"
                     disabled={!!busy}
                     onClick={() => void buildPackByTitle(resolvedTitle)}
-                    className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-amber-500 py-2.5 text-xs font-bold text-zinc-950 active:scale-[0.99]"
+                    className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#F5A623] py-2.5 text-xs font-extrabold text-[#0B0D13]"
                   >
                     <Sparkles className="h-3.5 w-3.5" />
                     Собрать фразы по теме этого видео (1 тап)
@@ -652,7 +655,7 @@ export function ContentTab({
                   <button
                     type="button"
                     onClick={() => setShowPasteBox(true)}
-                    className="rounded-xl bg-zinc-900 py-2 text-xs font-semibold text-zinc-200 ring-1 ring-zinc-800"
+                    className="rounded-xl border border-[#252B3B] bg-[#151924] py-2.5 text-xs font-semibold text-[#E2E8F0]"
                   >
                     Или вставить расшифровку из YouTube (точно по словам)
                   </button>
@@ -660,12 +663,11 @@ export function ContentTab({
               </div>
             )}
 
-            {/* Expandable optional transcript / Reddit paste */}
-            <div className="mt-3 border-t border-zinc-800/80 pt-2.5">
+            <div className="mt-3.5 border-t border-[#22283A] pt-3">
               <button
                 type="button"
                 onClick={() => setShowPasteBox((v) => !v)}
-                className="flex w-full items-center justify-between text-xs font-semibold text-zinc-400"
+                className="flex w-full items-center justify-between text-xs font-semibold text-[#94A3B8]"
               >
                 <span>Вставить расшифровку с YouTube / пост с Reddit</span>
                 {showPasteBox ? (
@@ -676,28 +678,30 @@ export function ContentTab({
               </button>
 
               {showPasteBox && (
-                <div className="mt-2.5 space-y-2">
-                  <div className="rounded-xl bg-zinc-950 p-2.5 text-[11px] leading-relaxed text-zinc-400">
-                    В YouTube открой описание видео → <strong className="text-zinc-200">«Показать расшифровку»</strong> → скопируй текст и вставь ниже (таймкоды вырежутся сами).
+                <div className="mt-2.5 space-y-2.5">
+                  <div className="rounded-xl border border-[#22283A] bg-[#0E1119] p-3 text-xs leading-relaxed text-[#94A3B8]">
+                    В YouTube открой описание видео →{' '}
+                    <strong className="text-[#E2E8F0]">«Показать расшифровку»</strong> → скопируй
+                    текст сюда (таймкоды вырежутся сами).
                   </div>
                   <textarea
                     rows={4}
                     value={rawText}
                     onChange={(e) => setRawText(e.target.value)}
                     placeholder="Вставь сюда текст расшифровки или ветку Reddit..."
-                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-amber-500 focus:outline-none"
+                    className="w-full rounded-xl border border-[#252B3B] bg-[#0E1119] p-3 text-sm text-[#F8FAFC] placeholder:text-[#64748B] focus:border-[#F5A623] focus:outline-none"
                   />
                   <div className="flex gap-2">
                     <button
                       type="button"
                       disabled={!!busy || !rawText.trim()}
                       onClick={() => void handleExtractFromText()}
-                      className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-zinc-100 py-2.5 text-xs font-bold text-zinc-950 disabled:opacity-40"
+                      className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#F8FAFC] py-2.5 text-xs font-extrabold text-[#0B0D13] disabled:opacity-40"
                     >
                       <Sparkles className="h-3.5 w-3.5" />
                       Выжать фразы из текста
                     </button>
-                    <label className="flex shrink-0 cursor-pointer items-center gap-1 rounded-xl bg-zinc-800 px-3 py-2 text-xs font-semibold text-zinc-300">
+                    <label className="flex shrink-0 cursor-pointer items-center gap-1 rounded-xl border border-[#252B3B] bg-[#1C2130] px-3 py-2 text-xs font-semibold text-[#E2E8F0]">
                       <Upload className="h-3.5 w-3.5" />
                       Файл
                       <input
@@ -713,44 +717,47 @@ export function ContentTab({
             </div>
 
             {error && (
-              <div className="mt-2.5 rounded-xl bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+              <div className="mt-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200">
                 {error}
               </div>
             )}
           </div>
 
-          <div className="space-y-2">
-            <h3 className="px-1 text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+          <div className="space-y-2.5">
+            <h3 className="px-1 text-xs font-bold uppercase tracking-wider text-[#94A3B8]">
               Готовые разборы ({packs.length})
             </h3>
             {packs.length === 0 ? (
-              <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-5 text-center text-xs text-zinc-500">
+              <div className="rounded-2xl border border-[#252B3B] bg-[#151924]/60 p-6 text-center text-xs text-[#94A3B8]">
                 <FileText className="mx-auto mb-2 h-6 w-6 opacity-50" />
                 Вставь ссылку на YouTube или название серии выше.
               </div>
             ) : (
               packs.map((pack) => (
-                <div key={pack.id} className="rounded-2xl border border-zinc-800 bg-zinc-900 p-3.5">
+                <div
+                  key={pack.id}
+                  className="rounded-3xl border border-[#252B3B] bg-[#151924] p-4 shadow-sm"
+                >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="truncate text-sm font-bold text-zinc-100">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate text-[15px] font-extrabold text-[#F8FAFC]">
                           {pack.title}
                         </span>
                         {pack.completedAt && (
-                          <span className="shrink-0 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
+                          <span className="shrink-0 rounded-lg bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-300">
                             Пройден ✓
                           </span>
                         )}
                       </div>
-                      <div className="mt-0.5 text-[11px] text-zinc-400">
+                      <div className="mt-1 text-xs text-[#94A3B8]">
                         {SOURCE_LABELS[pack.sourceType]} · {pack.phrases.length} фраз
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => deletePack(pack.id)}
-                      className="rounded-xl p-1.5 text-zinc-500 active:text-rose-400"
+                      className="rounded-xl p-1.5 text-[#64748B] active:text-rose-400"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -759,7 +766,7 @@ export function ContentTab({
                     <button
                       type="button"
                       onClick={() => openPack(pack, 'drill')}
-                      className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-amber-500 py-2.5 text-xs font-bold text-zinc-950 active:scale-[0.98]"
+                      className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#F5A623] py-2.5 text-xs font-extrabold text-[#0B0D13] active:scale-[0.98]"
                     >
                       <Play className="h-3.5 w-3.5 fill-current" />
                       Учить фразы (5 мин)
@@ -767,7 +774,7 @@ export function ContentTab({
                     <button
                       type="button"
                       onClick={() => openPack(pack, 'list')}
-                      className="flex items-center justify-center gap-1.5 rounded-xl bg-zinc-800 px-3.5 py-2.5 text-xs font-semibold text-zinc-200"
+                      className="flex items-center justify-center gap-1.5 rounded-xl border border-[#252B3B] bg-[#1C2130] px-4 py-2.5 text-xs font-semibold text-[#F1F5F9]"
                     >
                       <List className="h-3.5 w-3.5" />
                       Список
@@ -783,16 +790,16 @@ export function ContentTab({
       {/* TAB 2: WATCHLIST (18 CHANNELS & SERIES) */}
       {subTab === 'watch' && (
         <div className="flex min-h-0 flex-1 flex-col">
-          <div className="no-scrollbar flex shrink-0 gap-1.5 overflow-x-auto border-b border-zinc-800/60 px-3.5 py-2.5">
+          <div className="no-scrollbar flex shrink-0 gap-2 overflow-x-auto border-b border-[#1E2332] px-4 py-2.5">
             {WATCH_FILTERS.map((f) => (
               <button
                 key={f.id}
                 type="button"
                 onClick={() => setWatchFilter(f.id)}
-                className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold ${
+                className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
                   watchFilter === f.id
-                    ? 'bg-zinc-100 text-zinc-950'
-                    : 'bg-zinc-900 text-zinc-400 ring-1 ring-zinc-800'
+                    ? 'bg-[#F8FAFC] text-[#0B0D13]'
+                    : 'border border-[#252B3B] bg-[#151924] text-[#94A3B8]'
                 }`}
               >
                 {f.label}
@@ -800,45 +807,48 @@ export function ContentTab({
             ))}
           </div>
 
-          <div className="flex-1 space-y-2.5 overflow-y-auto px-3.5 py-3">
+          <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3.5">
             {filteredWatchlist.map((item) => (
-              <div key={item.id} className="rounded-2xl border border-zinc-800 bg-zinc-900 p-3.5">
+              <div
+                key={item.id}
+                className="rounded-3xl border border-[#252B3B] bg-[#151924] p-4 shadow-sm"
+              >
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="text-sm font-bold text-zinc-100">{item.title}</div>
+                    <div className="text-[15px] font-extrabold text-[#F8FAFC]">{item.title}</div>
                     {item.creator && (
-                      <div className="text-[11px] text-zinc-500">{item.creator}</div>
+                      <div className="mt-0.5 text-xs text-[#94A3B8]">{item.creator}</div>
                     )}
                   </div>
-                  <div className="flex shrink-0 items-center gap-1 font-mono text-[10px] font-bold">
-                    <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-300">
+                  <div className="flex shrink-0 items-center gap-1 font-mono text-[11px] font-bold">
+                    <span className="rounded-lg bg-[#F5A623]/15 px-2 py-0.5 text-[#FCD34D]">
                       {item.level}
                     </span>
-                    <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-zinc-300">
+                    <span className="rounded-lg bg-[#1C2130] px-2 py-0.5 text-[#CBD5E1]">
                       {item.accent}
                     </span>
                   </div>
                 </div>
 
-                <p className="mt-2 text-xs leading-relaxed text-zinc-300">{item.why}</p>
-                <div className="mt-2 rounded-xl bg-zinc-950/80 px-2.5 py-2 text-[11px] text-emerald-300/90">
+                <p className="mt-2.5 text-sm leading-relaxed text-[#CBD5E1]">{item.why}</p>
+                <div className="mt-2.5 rounded-2xl border border-[#22283A] bg-[#0E1119] px-3 py-2.5 text-xs leading-relaxed text-emerald-300">
                   💡 {item.strategy}
                 </div>
 
-                <div className="mt-3 flex gap-2">
+                <div className="mt-3.5 flex gap-2">
                   <a
                     href={item.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-zinc-800 py-2 text-xs font-semibold text-zinc-100 active:bg-zinc-700"
+                    className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#252B3B] bg-[#1C2130] py-2.5 text-xs font-bold text-[#F1F5F9]"
                   >
-                    <ExternalLink className="h-3.5 w-3.5 text-amber-400" />
+                    <ExternalLink className="h-3.5 w-3.5 text-[#F5A623]" />
                     Открыть
                   </a>
                   <button
                     type="button"
                     onClick={() => onStartVoiceTopic(item.discussPrompt)}
-                    className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-amber-500/15 py-2 text-xs font-bold text-amber-300 ring-1 ring-amber-500/30 active:bg-amber-500/25"
+                    className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#F5A623]/40 bg-[#F5A623]/12 py-2.5 text-xs font-bold text-[#FCD34D]"
                   >
                     <MessageSquare className="h-3.5 w-3.5" />
                     Обсудить голосом
