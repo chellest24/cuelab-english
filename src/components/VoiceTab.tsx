@@ -172,6 +172,9 @@ export function VoiceTab({
     return () => {
       recorderRef.current?.cancel()
       stopSpeaking()
+      if (shadowAudioRef.current) {
+        shadowAudioRef.current.pause()
+      }
       if (shadowTakeUrl) URL.revokeObjectURL(shadowTakeUrl)
     }
   }, [shadowTakeUrl])
@@ -247,6 +250,10 @@ export function VoiceTab({
   }
 
   const handleRequestHints = async () => {
+    if (!settings.apiKey.trim()) {
+      onOpenSettings()
+      return
+    }
     const lastInterviewer = [...messages].reverse().find((m) => m.role === 'interviewer')
     if (!lastInterviewer) return
     setLoadingHints(true)
@@ -282,31 +289,33 @@ export function VoiceTab({
     }
   }
 
-  const processUserText = async (transcript: string) => {
+  const processUserText = async (transcript: string, fromVoice = false) => {
     const clean = transcript.trim()
-    if (!clean) return
+    if (!clean || (!fromVoice && busyStage)) return
+    const targetMode = chatMode
+    const baseHistory = sessions[targetMode]
     setError(null)
     setHints(null)
 
     const userMsgId = `u-${Date.now()}`
     const pending: VoiceMessage[] = [
-      ...messages,
+      ...baseHistory,
       { id: userMsgId, role: 'user', text: clean, timestamp: Date.now() },
     ]
-    setModeMessages(chatMode, pending)
+    setModeMessages(targetMode, pending)
     setBusyStage('Разбираю ответ и готовлю вопрос...')
 
     try {
       const result = await runVoiceSparringTurn(
         settings.apiKey,
         settings.model,
-        chatMode,
-        messages,
+        targetMode,
+        baseHistory,
         clean,
       )
 
       const updated: VoiceMessage[] = [
-        ...messages,
+        ...baseHistory,
         {
           id: userMsgId,
           role: 'user',
@@ -321,7 +330,7 @@ export function VoiceTab({
           timestamp: Date.now() + 1,
         },
       ]
-      setModeMessages(chatMode, updated)
+      setModeMessages(targetMode, updated)
       onVoiceTurnCompleted()
 
       if (settings.autoSpeak) {
@@ -356,7 +365,7 @@ export function VoiceTab({
 
   const handleStopAndSend = async () => {
     unlockAudioPlayback()
-    if (!recorderRef.current) return
+    if (!recorderRef.current || busyStage) return
     setRecording(false)
     setVuLevel(0)
     setBusyStage('Расшифровываю голос (Whisper)...')
@@ -364,7 +373,7 @@ export function VoiceTab({
       const { blob, ext } = await recorderRef.current.stop()
       recorderRef.current = null
       const transcript = await transcribeAudio(settings.apiKey, blob, ext)
-      await processUserText(transcript)
+      await processUserText(transcript, true)
     } catch (err) {
       recorderRef.current = null
       setBusyStage(null)

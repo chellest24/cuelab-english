@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   ArrowLeft,
   Check,
@@ -111,6 +111,11 @@ export function ContentTab({
     if (!routeParam || routeParam === 'watch') return null
     return packs.find((p) => p.id === routeParam) ?? null
   }, [routeParam, packs])
+
+  useEffect(() => {
+    setDrillIdx(0)
+    setShowAnswer(false)
+  }, [activePack?.id])
 
   const openPack = (pack: ContentPack, mode: 'drill' | 'list' = 'drill') => {
     setPackViewMode(mode)

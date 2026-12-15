@@ -8,6 +8,7 @@ import { VoiceHub } from './components/VoiceHub'
 import { buildStarterGrammarTopics } from './data/grammarTopics'
 import { buildStarterDeck } from './data/starterDeck'
 import { buildStarterContentPacks } from './data/starterPacks'
+import { stopSpeaking } from './lib/audio'
 import { normalizePhraseKey } from './lib/diagnostics'
 import { buildDailyReviewQueue, createInitialFsrsState } from './lib/fsrs'
 import { useHashRoute } from './lib/router'
@@ -142,32 +143,39 @@ export default function App() {
     void saveIeltsHistory(next)
   }
 
+  // Stop any ongoing TTS when switching tabs/sections so audio never bleeds across screens
+  useEffect(() => {
+    stopSpeaking()
+  }, [route.tab, route.sub])
+
   const bumpTodayStat = (fields: Partial<Record<keyof Omit<DailyStats, 'date'>, number>>) => {
     const key = todayKey()
-    const existing = dailyStats.find((d) => d.date === key)
-    const base: DailyStats = existing ?? {
-      date: key,
-      reviews: 0,
-      newLearned: 0,
-      grammarAnswered: 0,
-      voiceTurns: 0,
-      ieltsDrills: 0,
-      contentDrills: 0,
-    }
-    const updatedRow: DailyStats = {
-      ...base,
-      reviews: base.reviews + (fields.reviews ?? 0),
-      newLearned: base.newLearned + (fields.newLearned ?? 0),
-      grammarAnswered: (base.grammarAnswered ?? 0) + (fields.grammarAnswered ?? 0),
-      voiceTurns: base.voiceTurns + (fields.voiceTurns ?? 0),
-      ieltsDrills: base.ieltsDrills + (fields.ieltsDrills ?? 0),
-      contentDrills: base.contentDrills + (fields.contentDrills ?? 0),
-    }
-    const next = existing
-      ? dailyStats.map((d) => (d.date === key ? updatedRow : d))
-      : [...dailyStats, updatedRow]
-    setDailyStats(next)
-    void saveDailyStats(next)
+    setDailyStats((prev) => {
+      const existing = prev.find((d) => d.date === key)
+      const base: DailyStats = existing ?? {
+        date: key,
+        reviews: 0,
+        newLearned: 0,
+        grammarAnswered: 0,
+        voiceTurns: 0,
+        ieltsDrills: 0,
+        contentDrills: 0,
+      }
+      const updatedRow: DailyStats = {
+        ...base,
+        reviews: base.reviews + (fields.reviews ?? 0),
+        newLearned: base.newLearned + (fields.newLearned ?? 0),
+        grammarAnswered: (base.grammarAnswered ?? 0) + (fields.grammarAnswered ?? 0),
+        voiceTurns: base.voiceTurns + (fields.voiceTurns ?? 0),
+        ieltsDrills: base.ieltsDrills + (fields.ieltsDrills ?? 0),
+        contentDrills: base.contentDrills + (fields.contentDrills ?? 0),
+      }
+      const next = existing
+        ? prev.map((d) => (d.date === key ? updatedRow : d))
+        : [...prev, updatedRow]
+      void saveDailyStats(next)
+      return next
+    })
   }
 
   const handleSavePhrase = (phrase: {

@@ -92,6 +92,9 @@ export function TodayTab({
   useEffect(() => {
     return () => {
       capsuleRecorderRef.current?.cancel()
+      if (capsuleAudioRef.current) {
+        capsuleAudioRef.current.pause()
+      }
     }
   }, [])
 

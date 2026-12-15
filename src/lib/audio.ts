@@ -139,7 +139,11 @@ export async function startAudioRecording(): Promise<ActiveRecorder> {
 }
 
 // Reusable Audio element unlocked inside direct iOS tap gestures
+const SILENT_WAV =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA'
 let sharedAudioEl: HTMLAudioElement | null = null
+let audioUnlocked = false
+let speakRequestId = 0
 const ttsCache = new Map<string, string>()
 
 function getSharedAudio(): HTMLAudioElement {
@@ -153,17 +157,21 @@ function getSharedAudio(): HTMLAudioElement {
 /**
  * Call synchronously inside tap handlers before async OpenAI requests so iOS Safari
  * allows playback when the TTS response arrives a couple seconds later.
+ * Only runs once per session so it NEVER races with cached playback on subsequent taps.
  */
 export function unlockAudioPlayback(): void {
+  if (audioUnlocked) return
   try {
     const el = getSharedAudio()
     el.muted = true
-    el.src =
-      'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA'
+    el.src = SILENT_WAV
     void el
       .play()
       .then(() => {
-        el.pause()
+        audioUnlocked = true
+        if (el.src === SILENT_WAV) {
+          el.pause()
+        }
         el.muted = false
       })
       .catch(() => {
@@ -175,9 +183,14 @@ export function unlockAudioPlayback(): void {
 }
 
 export function stopSpeaking(): void {
+  speakRequestId++
   if (sharedAudioEl) {
     sharedAudioEl.pause()
-    sharedAudioEl.currentTime = 0
+    try {
+      sharedAudioEl.currentTime = 0
+    } catch {
+      // ignore if media not yet loaded
+    }
   }
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     window.speechSynthesis.cancel()
@@ -201,6 +214,7 @@ export async function speakEnglish(text: string, settings: AppSettings): Promise
   const cleaned = text.trim()
   if (!cleaned) return
   stopSpeaking()
+  const myRequestId = speakRequestId
 
   const speed = settings.ttsSpeed || 1
 
@@ -228,12 +242,16 @@ export async function speakEnglish(text: string, settings: AppSettings): Promise
         }),
       })
 
+      if (myRequestId !== speakRequestId) return
+
       if (!res.ok) {
         speakWithBrowserFallback(cleaned, speed)
         return
       }
 
       const blob = await res.blob()
+      if (myRequestId !== speakRequestId) return
+
       url = URL.createObjectURL(blob)
       if (ttsCache.size >= 40) {
         const oldest = ttsCache.keys().next().value
@@ -245,18 +263,21 @@ export async function speakEnglish(text: string, settings: AppSettings): Promise
       }
       ttsCache.set(cacheKey, url)
     } catch {
+      if (myRequestId !== speakRequestId) return
       speakWithBrowserFallback(cleaned, speed)
       return
     }
   }
 
+  if (myRequestId !== speakRequestId) return
   const audio = getSharedAudio()
+  audioUnlocked = true
   audio.muted = false
   audio.src = url
   audio.playbackRate = speed
   try {
     await audio.play()
   } catch {
-    // If Safari blocked autoplay after long delay, user can tap "Озвучить"
+    // If Safari blocked autoplay after long delay, user can tap "Слушать"
   }
 }

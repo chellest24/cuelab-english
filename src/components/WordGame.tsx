@@ -193,6 +193,11 @@ export function WordGame({
   const [importCat, setImportCat] = useState<VocabCategory>('teacher')
 
   const activeCards = useMemo(() => cards.filter((c) => !c.deletedAt), [cards])
+  const activeIdSet = useMemo(() => new Set(activeCards.map((c) => c.id)), [activeCards])
+  const liveRetryIds = useMemo(
+    () => retryIds.filter((id) => activeIdSet.has(id)),
+    [retryIds, activeIdSet],
+  )
 
   const queueInfo = useMemo(
     () =>
@@ -208,29 +213,32 @@ export function WordGame({
   )
 
   const nextCard = useMemo(
-    () => resolveActiveWordCard(queueInfo.queue, retryIds, activeCards),
-    [queueInfo.queue, retryIds, activeCards],
+    () => resolveActiveWordCard(queueInfo.queue, liveRetryIds, activeCards),
+    [queueInfo.queue, liveRetryIds, activeCards],
   )
 
   // While `answered` is non-null, ALWAYS display the frozen card that was just answered!
   const displayCard = answered ? answered.card : nextCard
   const currentStage = displayCard ? getCardStage(displayCard) : 0
 
-  const liveExerciseKind = useMemo<'quiz-ru' | 'quiz-cloze' | 'build-en'>(() => {
-    if (!nextCard) return 'quiz-ru'
-    if (modePref !== 'auto') return modePref
-    const st = getCardStage(nextCard)
-    if (st === 0) return 'quiz-ru'
-    if (st === 1) return 'quiz-cloze'
-    return 'build-en'
-  }, [nextCard, modePref])
-
-  const exerciseKind = answered ? answered.exerciseKind : liveExerciseKind
-
   const liveCloze = useMemo(
     () => (nextCard ? buildClozeFromCard(nextCard) : null),
     [nextCard],
   )
+
+  const liveExerciseKind = useMemo<'quiz-ru' | 'quiz-cloze' | 'build-en'>(() => {
+    if (!nextCard) return 'quiz-ru'
+    const hasRu = nextCard.ru.trim().length > 0
+    if (modePref === 'quiz-ru') return hasRu ? 'quiz-ru' : liveCloze ? 'quiz-cloze' : 'build-en'
+    if (modePref === 'quiz-cloze') return liveCloze ? 'quiz-cloze' : hasRu ? 'quiz-ru' : 'build-en'
+    if (modePref === 'build-en') return hasRu || liveCloze ? 'build-en' : 'quiz-ru'
+    const st = getCardStage(nextCard)
+    if (st === 0) return hasRu ? 'quiz-ru' : liveCloze ? 'quiz-cloze' : 'build-en'
+    if (st === 1) return liveCloze ? 'quiz-cloze' : hasRu ? 'quiz-ru' : 'build-en'
+    return hasRu || liveCloze ? 'build-en' : 'quiz-ru'
+  }, [nextCard, modePref, liveCloze])
+
+  const exerciseKind = answered ? answered.exerciseKind : liveExerciseKind
   const cloze = answered ? answered.cloze : liveCloze
 
   // Build 4 realistic multiple-choice options for the live card
@@ -284,7 +292,7 @@ export function WordGame({
 
   const totalRemainingCount =
     queueInfo.queue.length +
-    retryIds.filter((id) => !queueInfo.queue.some((q) => q.id === id)).length
+    liveRetryIds.filter((id) => !queueInfo.queue.some((q) => q.id === id)).length
 
   const commitGrade = (isCorrect: boolean, chosenText: string, chosenOptionId?: string) => {
     if (!nextCard || answered) return
@@ -922,9 +930,22 @@ export function WordGame({
                         </div>
                       </div>
 
+                      {!answered.correct &&
+                        answered.chosenText &&
+                        answered.chosenText !== 'Не знаю' &&
+                        answered.chosenText !== 'Не помню' && (
+                          <div className="mt-1.5 text-xs text-rose-200/90">
+                            Твой ответ: <span className="line-through">{answered.chosenText}</span>
+                          </div>
+                        )}
+
                       <div className="mt-2 text-base font-extrabold text-[#F8FAFC]">
-                        {answered.card.en} —{' '}
-                        <span className="text-[#FCD34D]">{answered.card.ru}</span>
+                        {answered.card.en}
+                        {answered.card.ru ? (
+                          <>
+                            {' '}— <span className="text-[#FCD34D]">{answered.card.ru}</span>
+                          </>
+                        ) : null}
                       </div>
 
                       <div className="mt-2 text-xs font-semibold text-[#CBD5E1]">
@@ -1135,6 +1156,8 @@ export function WordGame({
                       <button
                         type="button"
                         onClick={() => {
+                          if (answered?.card.id === card.id) setAnswered(null)
+                          setRetryIds((prev) => prev.filter((id) => id !== card.id))
                           onUpdateCards(
                             cards.map((c) =>
                               c.id === card.id ? { ...c, deletedAt: Date.now() } : c,

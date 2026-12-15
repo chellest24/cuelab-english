@@ -14,6 +14,25 @@ import type {
 
 const API_BASE = 'https://api.openai.com/v1'
 
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs = 45000,
+): Promise<Response> {
+  const ctrl = new AbortController()
+  const timer = globalThis.setTimeout(() => ctrl.abort(), timeoutMs)
+  try {
+    return await fetch(url, { ...init, signal: ctrl.signal })
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error('Сервер не ответил за 45 сек — проверь интернет/VPN и попробуй ещё раз.')
+    }
+    throw new Error('Нет связи с OpenAI — проверь интернет или VPN.')
+  } finally {
+    globalThis.clearTimeout(timer)
+  }
+}
+
 async function callJsonChat<T>(
   apiKey: string,
   model: string,
@@ -26,7 +45,7 @@ async function callJsonChat<T>(
     throw new Error('Вставь OpenAI API-ключ в Настройках (иконка шестерёнки справа сверху).')
   }
 
-  const res = await fetch(`${API_BASE}/chat/completions`, {
+  const res = await fetchWithTimeout(`${API_BASE}/chat/completions`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${key}`,
@@ -76,9 +95,11 @@ async function callJsonChat<T>(
 export async function testOpenAiKey(apiKey: string): Promise<void> {
   const key = apiKey.trim()
   if (!key) throw new Error('Ключ пустой.')
-  const res = await fetch(`${API_BASE}/models`, {
-    headers: { Authorization: `Bearer ${key}` },
-  })
+  const res = await fetchWithTimeout(
+    `${API_BASE}/models`,
+    { headers: { Authorization: `Bearer ${key}` } },
+    15000,
+  )
   if (!res.ok) {
     throw new Error(
       res.status === 401 ? 'Ключ недействителен (401).' : `Ошибка проверки: HTTP ${res.status}`,
@@ -97,7 +118,7 @@ export async function transcribeAudio(apiKey: string, blob: Blob, ext: string): 
   form.append('model', 'whisper-1')
   form.append('language', 'en')
 
-  const res = await fetch(`${API_BASE}/audio/transcriptions`, {
+  const res = await fetchWithTimeout(`${API_BASE}/audio/transcriptions`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${key}`,

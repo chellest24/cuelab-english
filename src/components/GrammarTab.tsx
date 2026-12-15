@@ -161,6 +161,12 @@ export function GrammarTab({
           : t,
       ),
     )
+    setMode('rules')
+    setSessionQIds([])
+    setQIdx(0)
+    setChosenOpt(null)
+    setQuizDone(false)
+    setRunScore({ right: 0, total: 0 })
     onNotify('info', 'Прогресс темы сброшен — можно пройти заново')
   }
 
@@ -178,6 +184,20 @@ export function GrammarTab({
         newTitle.trim(),
         newNotes.trim(),
       )
+      const safeQuestions: GrammarQuestion[] = (gen.questions ?? [])
+        .filter((q) => q && typeof q.prompt === 'string' && Array.isArray(q.options) && q.options.length >= 2)
+        .map((q, idx) => ({
+          id: q.id || `q-${Date.now()}-${idx}`,
+          prompt: q.prompt.trim(),
+          ruHint: q.ruHint?.trim() || undefined,
+          options: q.options.map((o) => String(o).trim()),
+          correctIdx: Math.max(0, Math.min(q.options.length - 1, Number(q.correctIdx) || 0)),
+          explanation: q.explanation?.trim() || 'Сверься со шпаргалкой по этой теме.',
+          tag: q.tag?.trim() || 'Практика',
+        }))
+      if (safeQuestions.length === 0) {
+        throw new Error('ИИ вернул пустой список заданий — попробуй сформулировать тему конкретнее.')
+      }
       const created: GrammarTopic = {
         id: `gram-${Date.now()}`,
         title: gen.title || newTitle.trim(),
@@ -186,10 +206,7 @@ export function GrammarTab({
         source: 'teacher',
         createdAt: Date.now(),
         rules: gen.rules ?? [],
-        questions: (gen.questions ?? []).map((q, idx) => ({
-          ...q,
-          id: q.id || `q-${Date.now()}-${idx}`,
-        })),
+        questions: safeQuestions,
         correctIds: [],
         wrongIds: [],
       }
